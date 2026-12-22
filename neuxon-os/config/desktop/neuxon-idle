@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Neuxon OS v5.1 - Idle / DPMS / Auto-Lock Manager (swayidle)
+# Honors ~/.config/neuxon/idle-disabled if user disables sleep/lock in Settings.
+# ============================================================================
+set -u
+
+if [ -f "${HOME}/.config/neuxon/idle-disabled" ]; then
+    exit 0
+fi
+
+if ! command -v swayidle >/dev/null 2>&1; then
+    exit 0
+fi
+
+# Replace any existing swayidle instance cleanly
+pkill -x swayidle 2>/dev/null || true
+
+LOCK_CMD="/usr/local/bin/neuxon-lock"
+exec swayidle -w \
+    timeout 600 "${LOCK_CMD}" \
+    timeout 900 'wlopm --off \* 2>/dev/null || true' \
+    resume 'wlopm --on \* 2>/dev/null || true' \
+    before-sleep "${LOCK_CMD}"

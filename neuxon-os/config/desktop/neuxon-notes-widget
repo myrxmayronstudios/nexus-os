@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS - Persistent VFS Notes & Checklist Widget (436x560 px)
-# Backed directly by ~/.local/share/neuxon/notes.txt with live auto-save
+# Neuxon OS v5.1 - Persistent Desktop VFS Notes Widget
+# Backed by ~/.local/share/neuxon/notes.txt with mouse & autosave.
 # ============================================================================
 set -u
 
@@ -11,28 +11,27 @@ mkdir -p "${NOTES_DIR}"
 
 if [ ! -f "${NOTES_FILE}" ]; then
     cat > "${NOTES_FILE}" << 'EOF'
-=== NEUXON OS // SYSTEM CHECKLIST & NOTES ===
-[OK] BCM2837B0 ARM64 Kernel 64-bit Verified
-[OK] 16-Bit Obsidian & Silver Compositor Active
-[OK] VideoCore IV vc4-kms-v3d Acceleration Ready
-[OK] ZRAM zstd Swap Configured (1GB Pool)
+=== NEUXON OS v5.1 // QUICK SHORTCUTS & NOTES ===
+* Win+Space / Win+S  : Searchable Start Menu (Fuzzel)
+* Alt+Tab            : Visual Window Switcher
+* Win+D              : Toggle Show Desktop
+* Win+E              : File Explorer (PCManFM)
+* Win+N              : Notes & Text Editor
+* Win+I / Win+C      : Settings & Control Center
+* Win+L              : Lock Screen
+* Win+Left / Right   : Snap Window Left / Right
+* Win+Up / Down      : Maximize / Minimize Window
+* Alt+F4 / Win+Q     : Close Active Window
+* Ctrl+Alt+T         : Open Terminal (Foot)
+* Ctrl+Shift+Esc     : System Monitor (btop)
+* Win+1..4           : Switch Workspaces 1-4
+* Print / Win+Shift+S: Full / Area Screenshot
 
-WORKSPACE SHORTCUTS:
-• Super + Return : Foot Terminal
-• Super + D      : Fuzzel Application Launcher
-• Super + B      : Focus btop System Monitor
-• Super + C      : Neuxon Control Center
-• Super + P      : Power Management Dialog
-• Super + Q      : Close Focused Window
-• Super + 1..4   : Switch Workspaces
-
-PERSISTENT SCRATCHPAD:
-- Click anywhere with your mouse to focus cursor
-- Edits auto-save immediately to notes.txt
+SCRATCHPAD:
+Click inside to edit. Changes auto-save to notes.txt.
 EOF
 fi
 
-# Ensure user micro settings exist with mouse and autosave enabled
 USER_MICRO_DIR="${HOME}/.config/micro"
 mkdir -p "${USER_MICRO_DIR}"
 if [ ! -f "${USER_MICRO_DIR}/settings.json" ]; then
@@ -57,7 +56,11 @@ while true; do
     elif command -v hx >/dev/null 2>&1; then
         hx "${NOTES_FILE}"
     else
-        vi "${NOTES_FILE}" || sleep 2
+        vi "${NOTES_FILE}"
     fi
-    sleep 0.5
+    printf '\n[Notes widget closed. Press Enter to reopen, or q to exit]: '
+    read -r ans || exit 0
+    if [ "${ans}" = "q" ] || [ "${ans}" = "Q" ]; then
+        exit 0
+    fi
 done

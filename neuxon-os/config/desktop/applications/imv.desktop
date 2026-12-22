@@ -5,5 +5,6 @@ Comment=Lightweight Wayland image viewer
 Exec=/usr/local/bin/neuxon-launch image %F
 Icon=image-viewer
 Terminal=false
+MimeType=image/png;image/jpeg;image/gif;image/webp;image/bmp;image/svg+xml;
 Categories=Graphics;Viewer;
 Keywords=image;photo;picture;viewer;imv;

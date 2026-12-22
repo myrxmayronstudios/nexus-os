@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot (Area Snip)
+Comment=Capture selected screen region and copy to clipboard
+Exec=/usr/local/bin/neuxon-screenshot area
+Icon=applets-screenshooter
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;snip;capture;grim;slurp;

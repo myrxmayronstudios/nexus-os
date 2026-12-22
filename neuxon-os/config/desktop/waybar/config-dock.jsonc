@@ -3,11 +3,11 @@
         "name": "dock",
         "layer": "top",
         "position": "bottom",
-        "height": 48,
-        "margin-bottom": 8,
+        "height": 46,
+        "margin-bottom": 6,
         "exclusive": false,
         "passthrough": false,
-        "spacing": 6,
+        "spacing": 4,
         "modules-center": [
             "custom/dock-browser",
             "custom/dock-files",
@@ -19,44 +19,44 @@
             "custom/dock-repair"
         ],
         "custom/dock-browser": {
-            "format": "🌐 Browser",
-            "tooltip-format": "Chromium Web Browser (ARM64 Optimized)",
+            "format": "◈ Web",
+            "tooltip-format": "Chromium Web Browser",
             "on-click": "/usr/local/bin/neuxon-browser"
         },
         "custom/dock-files": {
-            "format": "📁 Files",
+            "format": "▤ Files",
             "tooltip-format": "Neuxon File Manager (Win+E)",
             "on-click": "/usr/local/bin/neuxon-files"
         },
         "custom/dock-term": {
-            "format": ">_ Terminal",
-            "tooltip-format": "Foot Terminal Shell (Win+Return)",
-            "on-click": "foot"
+            "format": ">_ Term",
+            "tooltip-format": "Foot Terminal (Win+Return / Ctrl+Alt+T)",
+            "on-click": "/usr/local/bin/neuxon-launch terminal"
         },
         "custom/dock-calc": {
-            "format": "🖩 Calc",
-            "tooltip-format": "Neuxon Scientific & Programmer Calculator",
+            "format": "± Calc",
+            "tooltip-format": "Neuxon Calculator",
             "on-click": "/usr/local/bin/neuxon-calc"
         },
         "custom/dock-notes": {
-            "format": "📝 Notes",
-            "tooltip-format": "Neuxon Notes & Text Editor",
+            "format": "✎ Notes",
+            "tooltip-format": "Neuxon Notes & Text Editor (Win+N)",
             "on-click": "/usr/local/bin/neuxon-notes"
         },
         "custom/dock-monitor": {
-            "format": "📊 Monitor",
+            "format": "▦ Stats",
             "tooltip-format": "Neuxon System Monitor (Ctrl+Shift+Esc)",
             "on-click": "/usr/local/bin/neuxon-btop-open"
         },
         "custom/dock-settings": {
-            "format": "⚙ Settings",
-            "tooltip-format": "Neuxon Settings & Control Center (Win+C)",
+            "format": "⚙ Config",
+            "tooltip-format": "Neuxon Settings & Control Center (Win+I)",
             "on-click": "/usr/local/bin/neuxon-settings"
         },
         "custom/dock-repair": {
-            "format": "🛠 Repair",
-            "tooltip-format": "Neuxon Doctor Self-Healing Diagnostics",
-            "on-click": "/usr/local/bin/neuxon-doctor --gui"
+            "format": "✚ Heal",
+            "tooltip-format": "Neuxon Doctor Diagnostics & Self-Repair",
+            "on-click": "/usr/local/bin/neuxon-launch doctor"
         }
     }
 ]

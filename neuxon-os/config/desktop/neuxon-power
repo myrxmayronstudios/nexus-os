@@ -1,178 +1,141 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS - Stealth 16-Bit Monochrome Power Management
-Native Wayland GTK3 Dialog with Curses SGR-1006 Fallback.
-Zero dead buttons, full mouse click hitboxes and keyboard bindings.
+Neuxon OS v5.1 - Stealth 16-Bit Obsidian Power & Session Dialog
+Native Wayland GTK3 Dialog with width-safe Curses fallback.
 """
-import sys
 import os
 import subprocess
+import sys
 
 ACTIONS = [
     {
-        "key": "1",
-        "shortcut": "l",
-        "label": "🔒 Lock Screen",
-        "cmd": "swaylock -f -c 050505 --ring-color FFFFFF --inside-color 0E0E0E --line-color 2A2A2A --text-color F5F5F5",
-        "bg_class": "action-btn"
+        "key": "1", "shortcut": "l",
+        "label": "[L]  Lock Screen",
+        "cmd": "/usr/local/bin/neuxon-lock",
+        "bg_class": "action-btn",
     },
     {
-        "key": "2",
-        "shortcut": "e",
-        "label": "🚪 Logout Session",
-        "cmd": "pkill -u $USER labwc || systemctl --user stop labwc",
-        "bg_class": "action-btn"
+        "key": "2", "shortcut": "d",
+        "label": "[R]  Reload Desktop (Labwc + Waybar)",
+        "cmd": "labwc --reconfigure 2>/dev/null; pkill -x waybar 2>/dev/null; sleep 0.3; waybar -c ~/.config/waybar/config-top.jsonc -s ~/.config/waybar/style.css >/tmp/waybar-top.log 2>&1 & waybar -c ~/.config/waybar/config-dock.jsonc -s ~/.config/waybar/style.css >/tmp/waybar-dock.log 2>&1 &",
+        "bg_class": "action-btn",
     },
     {
-        "key": "3",
-        "shortcut": "r",
-        "label": "🔄 Reboot System",
-        "cmd": "systemctl reboot || sudo reboot",
-        "bg_class": "action-btn"
+        "key": "3", "shortcut": "e",
+        "label": "[E]  Logout Session",
+        "cmd": "pkill -f 'neuxon-doctor --daemon' 2>/dev/null || true; pkill -u \"$USER\" labwc 2>/dev/null || true",
+        "bg_class": "action-btn",
     },
     {
-        "key": "4",
-        "shortcut": "s",
-        "label": "⏻ Power Off",
-        "cmd": "systemctl poweroff || sudo poweroff",
-        "bg_class": "danger-btn"
+        "key": "4", "shortcut": "r",
+        "label": "[↻]  Reboot System",
+        "cmd": "systemctl reboot 2>/dev/null || sudo reboot",
+        "bg_class": "action-btn",
     },
     {
-        "key": "5",
-        "shortcut": "h",
-        "label": "🛠 Heal OS (Doctor)",
+        "key": "5", "shortcut": "s",
+        "label": "[⏻]  Power Off",
+        "cmd": "systemctl poweroff 2>/dev/null || sudo poweroff",
+        "bg_class": "danger-btn",
+    },
+    {
+        "key": "6", "shortcut": "h",
+        "label": "[+]  System Diagnostics (Doctor)",
         "cmd": "/usr/local/bin/neuxon-launch doctor",
-        "bg_class": "action-btn"
+        "bg_class": "action-btn",
     },
     {
-        "key": "6",
-        "shortcut": "q",
-        "label": "✕ Cancel",
+        "key": "7", "shortcut": "q",
+        "label": "[×]  Cancel",
         "cmd": "exit",
-        "bg_class": "cancel-btn"
-    }
+        "bg_class": "cancel-btn",
+    },
 ]
+
 
 def execute_action(action):
     cmd = action.get("cmd", "")
     if cmd == "exit":
         sys.exit(0)
-    subprocess.Popen(cmd, shell=True)
+    subprocess.Popen(["sh", "-c", cmd], start_new_session=True)
     sys.exit(0)
 
 
 def run_gtk():
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, Gdk
+    from gi.repository import Gdk, GLib, Gtk
+
+    GLib.set_prgname("neuxon-power")
+    GLib.set_application_name("Neuxon Power")
 
     css_data = b"""
-    window {
-        background-color: rgba(8, 10, 14, 0.94);
-        border: 1px solid rgba(168, 178, 193, 0.26);
-        border-radius: 8px;
-    }
+    window { background-color: #080a0e; }
     .header-box {
-        background-color: rgba(14, 17, 24, 0.90);
-        border: 1px solid rgba(168, 178, 193, 0.22);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        border-radius: 6px;
-        padding: 8px 14px;
-        margin-bottom: 8px;
-    }
-    .header-title {
-        color: #ffffff;
-        font-family: "JetBrains Mono", monospace;
-        font-size: 15px;
-        font-weight: bold;
-    }
-    .header-sub {
-        color: #a8b2c1;
-        font-family: "JetBrains Mono", monospace;
-        font-size: 11px;
-    }
-    button.power-btn {
-        background-color: rgba(22, 27, 36, 0.85);
+        background-color: #0e1218;
         border: 1px solid rgba(168, 178, 193, 0.24);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
         border-radius: 6px;
-        color: #dbe2ec;
+        padding: 10px 14px;
+        margin-bottom: 6px;
+    }
+    .header-title { color: #ffffff; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: bold; }
+    .header-sub   { color: #94a3b8; font-family: "JetBrains Mono", monospace; font-size: 10.5px; }
+    button.power-btn {
+        background-color: #12161e;
+        border: 1px solid rgba(168, 178, 193, 0.24);
+        border-radius: 6px;
+        color: #f1f5f9;
         font-family: "JetBrains Mono", monospace;
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 600;
-        min-height: 42px;
-        min-width: 220px;
-        padding: 6px 16px;
-        transition: all 0.1s ease-in-out;
+        min-height: 38px;
+        padding: 4px 14px;
     }
-    button.power-btn:hover {
-        background-color: rgba(42, 50, 66, 0.95);
-        border-color: #ffffff;
-        color: #ffffff;
-    }
-    button.power-btn:active {
-        background-color: #ffffff;
-        color: #080a0e;
-    }
-    button.danger-btn:hover {
-        background-color: #5a1e1e;
-        border-color: #ffffff;
-        color: #ffffff;
-    }
-    button.cancel-btn {
-        background-color: rgba(14, 17, 24, 0.60);
-        border-color: rgba(168, 178, 193, 0.20);
-        color: #a8b2c1;
-    }
+    button.power-btn:hover { background-color: #2a3344; border-color: #cbd5e1; color: #ffffff; }
+    button.danger-btn:hover { background-color: #5a1e1e; border-color: #f87171; color: #ffffff; }
+    button.cancel-btn { background-color: #0a0d12; color: #94a3b8; }
     """
-
-    style_provider = Gtk.CssProvider()
-    style_provider.load_from_data(css_data)
+    provider = Gtk.CssProvider()
+    provider.load_from_data(css_data)
     Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(),
-        style_provider,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
 
     win = Gtk.Window(title="Neuxon Power Management")
-    win.set_wmclass("neuxon-power", "neuxon-power")
-    win.set_default_size(360, 420)
-    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_default_size(420, 440)
     win.connect("destroy", Gtk.main_quit)
 
-    vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    vbox.set_margin_top(14)
-    vbox.set_margin_bottom(14)
-    vbox.set_margin_start(14)
-    vbox.set_margin_end(14)
+    vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+    for side in ("top", "bottom", "start", "end"):
+        getattr(vbox, f"set_margin_{side}")(14)
     win.add(vbox)
 
     header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     header_box.get_style_context().add_class("header-box")
     lbl_title = Gtk.Label(label="⏻ NEUXON OS // SESSION CONTROL", xalign=0.5)
     lbl_title.get_style_context().add_class("header-title")
-    lbl_sub = Gtk.Label(label="Select an operation or press [1-6] / [Esc]", xalign=0.5)
+    lbl_sub = Gtk.Label(label="Click an action or press [1-7] / [Esc]", xalign=0.5)
     lbl_sub.get_style_context().add_class("header-sub")
-    header_box.pack_start(lbl_title, False, False, 2)
-    header_box.pack_start(lbl_sub, False, False, 2)
+    header_box.pack_start(lbl_title, False, False, 1)
+    header_box.pack_start(lbl_sub, False, False, 1)
     vbox.pack_start(header_box, False, False, 0)
 
     for action in ACTIONS:
-        label_text = f"[{action['key']}]  {action['label']}"
-        btn = Gtk.Button(label=label_text)
+        btn = Gtk.Button(label=f"[{action['key']}]  {action['label']}")
         btn.get_style_context().add_class("power-btn")
         btn.get_style_context().add_class(action["bg_class"])
+        btn.set_halign(Gtk.Align.FILL)
         btn.connect("clicked", lambda _, a=action: execute_action(a))
         vbox.pack_start(btn, False, False, 0)
 
-    def on_key_press(widget, event):
-        val = event.keyval
-        if val in [Gdk.KEY_Escape, Gdk.KEY_q, Gdk.KEY_Q]:
+    def on_key_press(_, event):
+        low = Gdk.keyval_to_lower(event.keyval)
+        if low in (Gdk.KEY_Escape, Gdk.KEY_q):
             sys.exit(0)
-        key_char = chr(val) if 32 <= val <= 126 else ""
+        ch = chr(low) if 32 <= low <= 126 else ""
         for action in ACTIONS:
-            if key_char in [action["key"], action["shortcut"], action["shortcut"].upper()]:
+            if ch in (action["key"], action["shortcut"]):
                 execute_action(action)
                 return True
         return False
@@ -188,65 +151,65 @@ def run_curses():
     sys.stdout.write("\033[?1000h\033[?1002h\033[?1006h")
     sys.stdout.flush()
 
+    def safe_add(scr, y, x, text, attr=0):
+        h, w = scr.getmaxyx()
+        if y < 0 or y >= h or x >= w:
+            return
+        try:
+            scr.addstr(y, x, text[: max(0, w - x - (1 if y == h - 1 else 0))], attr)
+        except curses.error:
+            pass
+
     def main_curses(stdscr):
         curses.curs_set(0)
         curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
         curses.mouseinterval(0)
-        stdscr.nodelay(False)
         stdscr.keypad(True)
 
-        if curses.has_colors():
-            curses.start_color()
-            curses.use_default_colors()
-
+        box_w = 46
         while True:
             stdscr.erase()
             h, w = stdscr.getmaxyx()
+            sx = max(0, (w - box_w) // 2)
+            sy = max(0, (h - (len(ACTIONS) + 6)) // 2)
+            inner = box_w - 2
 
-            title = "╔══════════════════════════════════════════╗"
-            sub1  = "║       NEUXON OS POWER MANAGEMENT         ║"
-            sub2  = "╠══════════════════════════════════════════╣"
-            footr = "╚══════════════════════════════════════════╝"
+            safe_add(stdscr, sy, sx, "╔" + "═" * inner + "╗", curses.A_BOLD)
+            safe_add(stdscr, sy + 1, sx, "║" + "NEUXON OS POWER MANAGEMENT".center(inner) + "║", curses.A_BOLD)
+            safe_add(stdscr, sy + 2, sx, "╠" + "═" * inner + "╣", curses.A_BOLD)
 
-            start_y = max(1, (h - 14) // 2)
-            start_x = max(2, (w - 44) // 2)
-
-            stdscr.addstr(start_y, start_x, title, curses.A_BOLD)
-            stdscr.addstr(start_y + 1, start_x, sub1, curses.A_BOLD)
-            stdscr.addstr(start_y + 2, start_x, sub2, curses.A_BOLD)
-
-            btn_boxes = [] # (x1, y1, x2, y2, action)
+            btn_boxes = []
             for i, action in enumerate(ACTIONS):
-                y = start_y + 4 + i
-                text = f"  [{action['key']}] {action['label']}".ljust(42)
-                stdscr.addstr(y, start_x, f"║{text}║")
-                btn_boxes.append((start_x + 1, y, start_x + 42, y, action))
+                y = sy + 3 + i
+                txt = f"  [{action['key']}] {action['label']}"
+                safe_add(stdscr, y, sx, "║" + txt[:inner].ljust(inner) + "║")
+                btn_boxes.append((sx + 1, y, sx + inner, y, action))
 
-            stdscr.addstr(start_y + 4 + len(ACTIONS), start_x, footr, curses.A_BOLD)
-            help_str = "Click option or press [1-6], Esc/q to cancel"
-            stdscr.addstr(start_y + 6 + len(ACTIONS), max(0, (w - len(help_str)) // 2), help_str, curses.A_DIM)
+            safe_add(stdscr, sy + 3 + len(ACTIONS), sx, "╚" + "═" * inner + "╝", curses.A_BOLD)
+            hint = "Click option or press [1-7], Esc to cancel"
+            safe_add(stdscr, sy + 5 + len(ACTIONS), max(0, (w - len(hint)) // 2), hint, curses.A_DIM)
             stdscr.refresh()
 
             ch = stdscr.getch()
-            if ch in [27, ord('q'), ord('Q')]:
+            if ch == curses.KEY_RESIZE:
+                continue
+            if ch in (27, ord("q"), ord("Q")):
                 break
             elif ch == curses.KEY_MOUSE:
                 try:
                     _, mx, my, _, bstate = curses.getmouse()
-                    if bstate & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED):
+                    if bstate & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED):
                         for bx1, by1, bx2, by2, action in btn_boxes:
                             if bx1 <= mx <= bx2 and by1 <= my <= by2:
                                 execute_action(action)
                 except Exception:
                     pass
-            elif ord('1') <= ch <= ord('6'):
-                idx = ch - ord('1')
-                if 0 <= idx < len(ACTIONS):
-                    execute_action(ACTIONS[idx])
+            elif ord("1") <= ch <= ord("7"):
+                execute_action(ACTIONS[ch - ord("1")])
             else:
-                key_char = chr(ch).lower() if 32 <= ch <= 126 else ""
+                kc = chr(ch).lower() if 32 <= ch <= 126 else ""
                 for action in ACTIONS:
-                    if key_char == action["shortcut"]:
+                    if kc == action["shortcut"]:
                         execute_action(action)
 
     try:
@@ -256,16 +219,11 @@ def run_curses():
         sys.stdout.flush()
 
 
-def main():
-    has_display = bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
-    if has_display:
+if __name__ == "__main__":
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
         try:
             run_gtk()
-            return
+            sys.exit(0)
         except Exception:
             pass
     run_curses()
-
-
-if __name__ == "__main__":
-    main()

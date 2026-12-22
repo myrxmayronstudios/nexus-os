@@ -1,27 +1,24 @@
 # ============================================================================
-# Neuxon OS v5.0 - 16-Bit Obsidian Glass Labwc Theme
-# Master Palette:
-#   Void Base:           #050608
-#   Frosted Glass Panel: rgba(10, 13, 18, 0.82) -> #0A0D12D1
-#   Elevated Surface:    rgba(18, 22, 30, 0.90) -> #12161EE6
-#   Hover / Active Pill: rgba(42, 51, 68, 0.92) -> #2A3344EB
-#   Active Focus Border: #CBD5E1
-#   Subtle Hairline:     #1E222B
-#   Text Primary:        #F1F5F9
-#   Text Secondary:      #94A3B8
-#   Text Muted:          #64748B
+# Neuxon OS v5.1 - 16-Bit Obsidian Glass Labwc Theme Override
+# Compatible with labwc 0.7.1+ (uses #RRGGBB AA decimal opacity format)
 # ============================================================================
 
-# Window borders
+# Window borders & padding
 border.width: 1
+padding.height: 4
+window.titlebar.padding.width: 8
+window.titlebar.padding.height: 4
 window.active.border.color: #CBD5E1
 window.inactive.border.color: #1E222B
 
-# Titlebar backgrounds (82% alpha translucent obsidian)
-window.active.title.bg.color: #0A0D12D1
-window.inactive.title.bg.color: #050608D1
+# Titlebar texture & backgrounds
+window.active.title.bg: Solid
+window.active.title.bg.color: #0A0D12 88
+window.inactive.title.bg: Solid
+window.inactive.title.bg.color: #050608 82
 
 # Titlebar typography
+window.label.text.justify: left
 window.active.label.text.color: #F1F5F9
 window.inactive.label.text.color: #94A3B8
 
@@ -32,20 +29,30 @@ window.active.button.pressed.image.color: #FFFFFF
 window.active.button.hover.image.color: #FFFFFF
 window.inactive.button.hover.image.color: #CBD5E1
 
-# Menus (right-click desktop menu) - Windows-style readable padding
-menu.width.min: 240
-menu.width.max: 340
+# Menus (right-click desktop & window menus)
+menu.width.min: 250
+menu.width.max: 360
 menu.items.padding.x: 16
 menu.items.padding.y: 8
 menu.border.width: 1
 menu.border.color: #8A96A8
-menu.items.bg.color: #0A0D12EA
+menu.items.bg.color: #0A0D12 94
 menu.items.text.color: #F1F5F9
-menu.items.active.bg.color: #2A3344EB
+menu.items.active.bg.color: #2A3344 95
 menu.items.active.text.color: #FFFFFF
+menu.separator.width: 1
+menu.separator.padding.width: 10
+menu.separator.padding.height: 4
+menu.separator.color: #2A3344
 
-# On-screen display (Alt-Tab window switcher, resize indicator)
+# On-screen display (Alt-Tab window switcher)
 osd.border.width: 1
 osd.border.color: #CBD5E1
-osd.bg.color: #0A0D12EA
+osd.bg.color: #0A0D12 94
 osd.label.text.color: #F1F5F9
+
+# Snap-to-edge preview overlay
+snapping.overlay.edge.bg.enabled: yes
+snapping.overlay.edge.bg.color: #2A3344 50
+snapping.overlay.edge.border.enabled: yes
+snapping.overlay.edge.border.color: #CBD5E1

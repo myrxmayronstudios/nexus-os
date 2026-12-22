@@ -22,7 +22,7 @@ echo "${USERNAME}:${PASSWORD}" | chpasswd
 echo "[OK] Password set for '${USERNAME}'"
 
 # Add to groups (create group if missing, skip if group doesn't exist on this system)
-GROUPS=(sudo video audio input render netdev plugdev dialout)
+GROUPS=(sudo adm video audio input render netdev plugdev dialout)
 for grp in "${GROUPS[@]}"; do
     if getent group "${grp}" &>/dev/null; then
         usermod -aG "${grp}" "${USERNAME}"

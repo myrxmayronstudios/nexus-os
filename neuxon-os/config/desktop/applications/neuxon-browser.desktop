@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Web Browser
-Comment=Fast, modern web browser optimized for Wayland
+Comment=Fast Wayland web browser optimized for Raspberry Pi 3B+
 Exec=/usr/local/bin/neuxon-browser %U
 Icon=web-browser
 Terminal=false
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 Categories=Network;WebBrowser;
-Keywords=web;browser;internet;chromium;min;
+Keywords=web;browser;internet;chromium;

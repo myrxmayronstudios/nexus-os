@@ -1,17 +1,15 @@
 {
-    // Neuxon OS - Fastfetch Configuration
-    // Monochrome system information display for Raspberry Pi 3B+
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
     "logo": {
         "type": "raw",
-        "source": "    ╔═══════════════════════════════╗\n    ║                               ║\n    ║   ███╗   ██╗██╗  ██╗██╗  ██╗  ║\n    ║   ████╗  ██║╚██╗██╔╝╚██╗██╔╝  ║\n    ║   ██╔██╗ ██║ ╚███╔╝  ╚███╔╝   ║\n    ║   ██║╚██╗██║ ██╔██╗  ██╔██╗   ║\n    ║   ██║ ╚████║██╔╝ ██╗██╔╝ ██╗  ║\n    ║   ╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝  ╚═╝ ║\n    ║                               ║\n    ║   N E U X O N   O S          ║\n    ║   RPi3B+ // ARM64            ║\n    ║                               ║\n    ╚═══════════════════════════════╝",
+        "source": "    ┌─────────────────────────────────┐\n    │                                 │\n    │   ███╗   ██╗██╗  ██╗██╗  ██╗    │\n    │   ████╗  ██║╚██╗██╔╝╚██╗██╔╝    │\n    │   ██╔██╗ ██║ ╚███╔╝  ╚███╔╝     │\n    │   ██║╚██╗██║ ██╔██╗  ██╔██╗     │\n    │   ██║ ╚████║██╔╝ ██╗██╔╝ ██╗    │\n    │   ╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝  ╚═╝    │\n    │                                 │\n    │   N E U X O N   O S   v 5 . 1   │\n    │   RPi3B+ // ARM64 Obsidian      │\n    │                                 │\n    └─────────────────────────────────┘",
         "color": {
             "1": "white"
         },
         "padding": {
             "top": 1,
-            "left": 2,
-            "right": 4
+            "left": 1,
+            "right": 3
         }
     },
     "display": {
@@ -26,70 +24,22 @@
         }
     },
     "modules": [
-        {
-            "type": "title",
-            "format": "──────────────────────────────"
-        },
-        {
-            "type": "os",
-            "key": "OS"
-        },
-        {
-            "type": "host",
-            "key": "Host"
-        },
-        {
-            "type": "kernel",
-            "key": "Kernel"
-        },
-        {
-            "type": "uptime",
-            "key": "Uptime"
-        },
-        {
-            "type": "packages",
-            "key": "Packages"
-        },
-        {
-            "type": "shell",
-            "key": "Shell"
-        },
-        {
-            "type": "wm",
-            "key": "WM"
-        },
-        {
-            "type": "terminal",
-            "key": "Terminal"
-        },
-        {
-            "type": "cpu",
-            "key": "CPU"
-        },
-        {
-            "type": "gpu",
-            "key": "GPU"
-        },
-        {
-            "type": "memory",
-            "key": "Memory"
-        },
-        {
-            "type": "swap",
-            "key": "Swap"
-        },
-        {
-            "type": "disk",
-            "key": "Disk"
-        },
-        {
-            "type": "localip",
-            "key": "Network"
-        },
-        {
-            "type": "locale",
-            "key": "Locale"
-        },
+        { "type": "title", "format": "──────────────────────────────" },
+        { "type": "os", "key": "OS" },
+        { "type": "host", "key": "Host" },
+        { "type": "kernel", "key": "Kernel" },
+        { "type": "uptime", "key": "Uptime" },
+        { "type": "packages", "key": "Packages" },
+        { "type": "shell", "key": "Shell" },
+        { "type": "wm", "key": "WM" },
+        { "type": "terminal", "key": "Terminal" },
+        { "type": "cpu", "key": "CPU" },
+        { "type": "gpu", "key": "GPU" },
+        { "type": "memory", "key": "Memory" },
+        { "type": "swap", "key": "Swap" },
+        { "type": "disk", "key": "Disk" },
+        { "type": "localip", "key": "Network" },
+        { "type": "locale", "key": "Locale" },
         "break",
         "colors"
     ]

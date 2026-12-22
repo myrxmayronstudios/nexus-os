@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Neuxon OS v5.1 - Lock Screen Helper
+# ============================================================================
+set -u
+
+if ! command -v swaylock >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && notify-send "Lock Screen" "swaylock is not installed."
+    exit 1
+fi
+
+# Avoid spawning duplicate swaylock daemons
+if pgrep -x swaylock >/dev/null 2>&1; then
+    exit 0
+fi
+
+if [ -f "${HOME}/.config/swaylock/config" ]; then
+    exec swaylock -C "${HOME}/.config/swaylock/config" -f
+else
+    exec swaylock -f -c 050608 --ring-color 1e222b --inside-color 0a0d12e0 --line-color 050608 --text-color f1f5f9
+fi

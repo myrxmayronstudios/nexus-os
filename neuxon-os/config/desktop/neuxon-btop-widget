@@ -1,36 +1,54 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Embedded Live btop Desktop Widget Runner
-# Guaranteed Strictly Max 1 Fixed Desktop Widget Instance (app-id: neuxon-btop)
+# Neuxon OS v5.1 - Embedded Live btop Desktop Widget Runner
+# Fixes FD inheritance deadlock & invalid `flock 200 cmd` syntax!
+# Strictly max 1 fixed desktop widget instance (app-id: neuxon-btop).
 # ============================================================================
 set -u
 
-LOCKFILE="/tmp/neuxon-btop.lock"
+LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/neuxon-btop-widget.lock"
 
-# Locate the real btop binary
-BTOP_BIN=""
-for b in /usr/bin/btop.real /usr/local/bin/btop.real /usr/bin/btop /usr/local/bin/btop; do
-    if [ -x "$b" ] && [ ! -L "$b" ]; then
-        BTOP_BIN="$b"
-        break
-    fi
-done
+find_btop_real() {
+    local b
+    for b in /usr/bin/btop.real /usr/local/bin/btop.real /usr/bin/btop; do
+        if [ -x "$b" ] && [ ! -L "$b" ]; then
+            # Avoid picking up our own bash wrapper script
+            if ! head -c 2 "$b" 2>/dev/null | grep -q '^#!'; then
+                echo "$b"
+                return 0
+            fi
+        fi
+    done
+    return 1
+}
 
+BTOP_BIN="$(find_btop_real || true)"
 if [ -z "$BTOP_BIN" ]; then
-    echo "[ NEUXON GUARD ] Error: btop binary not found!" >&2
+    echo "[NEUXON GUARD] Error: real btop binary not found!" >&2
     exit 1
 fi
 
-# Acquire non-blocking lock for the desktop widget
-exec 200>"$LOCKFILE"
-if ! flock -n 200; then
-    # Widget is already running
+# Inner mode: executed inside the foot widget terminal.
+# Uses path-based flock (NEVER numeric fd with a command!) so the lock is held
+# strictly for the lifetime of the btop process inside foot.
+if [ "${1:-}" = "--inner" ]; then
+    shift
+    exec flock -n "$LOCKFILE" "$BTOP_BIN" --utf-force "$@"
+fi
+
+# Check whether the widget lock is already held WITHOUT leaking the FD into foot
+if ! flock -n "$LOCKFILE" true 2>/dev/null; then
     exit 0
 fi
 
-# Launch strictly as the embedded desktop widget
-if [ -t 0 ]; then
-    exec flock 200 "$BTOP_BIN" --utf-force "$@"
-else
-    exec foot --app-id=neuxon-btop --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" --window-size-chars=98x30 -e flock "$LOCKFILE" "$BTOP_BIN" --utf-force "$@"
+# Also double-check exact app-id (anchored so neuxon-btop-float does NOT match!)
+if pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
+    exit 0
 fi
+
+# Launch the embedded desktop widget cleanly with zero inherited lock FD
+exec foot \
+    --app-id=neuxon-btop \
+    --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" \
+    --window-size-chars=98x30 \
+    -e /usr/local/bin/neuxon-btop-widget --inner "$@"

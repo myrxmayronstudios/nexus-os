@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-if command -v zramctl &>/dev/null; then
-    r=$(zramctl --bytes 2>/dev/null | awk 'NR>1 {if ($4>0) printf "%.1fx", $3/$4; else print "1.0x"}')
-    echo "ZRAM ${r:-1.0x}"
+set -u
+if command -v zramctl >/dev/null 2>&1; then
+    r="$(zramctl --bytes --noheadings --output DATA,COMPR 2>/dev/null | awk '{d+=$1; c+=$2} END {if (c>0) printf "%.1fx", d/c; else print "idle"}')"
+    echo "ZRAM ${r:-idle}"
 else
-    echo "ZRAM OK"
+    echo "ZRAM N/A"
 fi

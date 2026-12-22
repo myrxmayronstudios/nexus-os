@@ -27,7 +27,8 @@ apt-get install -y --no-install-recommends \
     seatd \
     xwayland \
     swaybg \
-    swaylock
+    swaylock \
+    swayidle
 
 echo "[STAGE-03] Labwc and Wayland installed"
 
@@ -39,7 +40,12 @@ apt-get install -y --no-install-recommends \
     waybar \
     fonts-font-awesome \
     pipewire \
-    wireplumber
+    pipewire-pulse \
+    pipewire-alsa \
+    libspa-0.2-modules \
+    wireplumber \
+    alsa-utils \
+    pavucontrol
 
 echo "[STAGE-03] Waybar and audio installed"
 
@@ -65,6 +71,18 @@ apt-get install -y --no-install-recommends \
     mako-notifier \
     polkitd \
     pkexec \
+    lxpolkit \
+    xdg-desktop-portal \
+    xdg-desktop-portal-wlr \
+    xdg-desktop-portal-gtk \
+    xdg-user-dirs \
+    gvfs \
+    gvfs-backends \
+    gvfs-fuse \
+    udisks2 \
+    libfm-modules \
+    lxmenu-data \
+    libglib2.0-bin \
     dbus-x11 \
     xdg-utils \
     desktop-file-utils \
@@ -84,6 +102,7 @@ apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     fonts-hack \
     fonts-noto-core \
+    fonts-noto-color-emoji \
     papirus-icon-theme \
     adwaita-icon-theme \
     libgtk-3-0 \
@@ -150,19 +169,20 @@ echo "[STAGE-03] Browser and GUI/CLI utilities provisioned"
 echo "[STAGE-03] Setting up neuxon user ..."
 
 if ! id -u neuxon &>/dev/null; then
-    useradd -m -s /bin/bash -G sudo,video,audio,input,render,netdev,plugdev neuxon
+    useradd -m -s /bin/bash -G sudo,adm,video,audio,input,render,netdev,plugdev,dialout neuxon
     echo "[STAGE-03] Created user 'neuxon'"
 else
     echo "[STAGE-03] User 'neuxon' already exists, ensuring group membership ..."
-    usermod -aG sudo,video,audio,input,render,netdev,plugdev neuxon
+    usermod -aG sudo,adm,video,audio,input,render,netdev,plugdev,dialout neuxon
 fi
 
 echo "neuxon:neuxon" | chpasswd
 echo "[STAGE-03] Password set for neuxon"
 
-# Passwordless sudo for convenience on embedded appliance
-echo "neuxon ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/neuxon
-chmod 440 /etc/sudoers.d/neuxon
+# Single clean sudoers file for neuxon (avoids duplicate rules)
+rm -f /etc/sudoers.d/neuxon
+echo "neuxon ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/010-neuxon
+chmod 440 /etc/sudoers.d/010-neuxon
 
 mkdir -p /home/neuxon/.config /etc/skel/.config
 echo "[STAGE-03] User setup complete"
@@ -177,13 +197,23 @@ CONFIG_SRC="/tmp/neuxon-config/desktop"
 for target_dir in /home/neuxon/.config /etc/skel/.config /etc/xdg; do
     mkdir -p "${target_dir}"
 
-    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock starship zellij helix bottom; do
+    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock starship zellij helix bottom xdg-desktop-portal; do
         if [ -d "${CONFIG_SRC}/${mod}" ]; then
             mkdir -p "${target_dir}/${mod}"
             cp -r "${CONFIG_SRC}/${mod}"/* "${target_dir}/${mod}/"
         fi
     done
+
+    if [ -f "${CONFIG_SRC}/mimeapps.list" ]; then
+        cp "${CONFIG_SRC}/mimeapps.list" "${target_dir}/mimeapps.list"
+    fi
 done
+
+# Install named Labwc theme so <name>Neuxon-Obsidian</name> resolves cleanly
+mkdir -p /usr/share/themes/Neuxon-Obsidian/openbox-3
+if [ -f "${CONFIG_SRC}/labwc/themerc" ]; then
+    cp "${CONFIG_SRC}/labwc/themerc" /usr/share/themes/Neuxon-Obsidian/openbox-3/themerc
+fi
 
 # Golden default templates for Neuxon Doctor recovery
 mkdir -p /etc/neuxon/defaults/labwc /etc/neuxon/defaults/waybar
@@ -220,8 +250,14 @@ for util in neuxon-doctor \
             neuxon-files \
             neuxon-notes \
             neuxon-settings \
+            neuxon-lock \
+            neuxon-idle \
+            neuxon-screenshot \
+            neuxon-ws \
+            neuxon-layout \
             neuxon-btop-open \
             neuxon-btop-widget \
+            neuxon-btop-gadget \
             neuxon-gen-wallpaper \
             neuxon-sysinfo-widget \
             neuxon-telemetry-widget \
@@ -241,17 +277,19 @@ for util in neuxon-doctor \
     fi
 done
 
-# Install btop global single-instance guard wrapper
+# Install btop wrapper safely with dpkg-divert so apt upgrades never overwrite it
 if [ -f /usr/bin/btop ] && [ ! -L /usr/bin/btop ] && [ ! -f /usr/bin/btop.real ]; then
-    mv /usr/bin/btop /usr/bin/btop.real
+    dpkg-divert --local --rename --divert /usr/bin/btop.real --add /usr/bin/btop 2>/dev/null || mv /usr/bin/btop /usr/bin/btop.real
     chmod 755 /usr/bin/btop.real
 fi
 if [ -f /usr/local/bin/btop ] && [ ! -L /usr/local/bin/btop ] && [ ! -f /usr/local/bin/btop.real ]; then
-    mv /usr/local/bin/btop /usr/local/bin/btop.real
-    chmod 755 /usr/local/bin/btop.real
+    if ! head -c 2 /usr/local/bin/btop 2>/dev/null | grep -q '^#!'; then
+        mv /usr/local/bin/btop /usr/local/bin/btop.real
+        chmod 755 /usr/local/bin/btop.real
+    fi
 fi
 
-# Ensure real btop binary exists at both /usr/bin/btop.real and /usr/local/bin/btop.real
+# Cross-populate real btop binary cleanly (fixes copy-paste bug!)
 if [ ! -f /usr/bin/btop.real ] && [ -f /usr/local/bin/btop.real ]; then
     cp -a /usr/local/bin/btop.real /usr/bin/btop.real
 elif [ -f /usr/bin/btop.real ] && [ ! -f /usr/local/bin/btop.real ]; then
@@ -336,7 +374,7 @@ if [ -f "${HOME}/.bashrc" ]; then
 fi
 
 # Auto-start Wayland session on tty1
-if [ -z "${WAYLAND_DISPLAY}" ] && [ "$(tty)" = "/dev/tty1" ]; then
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(tty 2>/dev/null || true)" = "/dev/tty1" ]; then
     exec /usr/local/bin/neuxon-session.sh
 fi
 EOF
@@ -407,8 +445,8 @@ else
 fi
 
 # Fastfetch banner on interactive non-tty1 terminal
-if command -v fastfetch &>/dev/null; then
-    if [ "$(tty)" != "/dev/tty1" ]; then
+if command -v fastfetch &>/dev/null && tty -s 2>/dev/null; then
+    if [ "$(tty 2>/dev/null || true)" != "/dev/tty1" ]; then
         fastfetch
     fi
 fi

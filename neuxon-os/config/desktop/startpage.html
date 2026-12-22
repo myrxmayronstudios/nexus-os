@@ -7,22 +7,19 @@
     <style>
         :root {
             --void: #050608;
-            --panel: rgba(10, 13, 18, 0.82);
-            --elevated: rgba(18, 22, 30, 0.90);
-            --hover: rgba(42, 51, 68, 0.92);
+            --panel: rgba(10, 13, 18, 0.88);
+            --elevated: rgba(18, 22, 30, 0.92);
+            --hover: rgba(42, 51, 68, 0.94);
             --border: rgba(168, 178, 193, 0.24);
             --border-active: #CBD5E1;
             --text-pri: #F1F5F9;
             --text-sec: #94A3B8;
             --text-muted: #64748B;
         }
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             background-color: var(--void);
+            background-image: radial-gradient(circle at 50% 20%, #0f141d 0%, #050608 70%);
             color: var(--text-pri);
             font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
             display: flex;
@@ -42,27 +39,24 @@
             box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
             text-align: center;
         }
-        .emblem {
-            font-size: 28px;
+        .clock {
+            font-size: 40px;
             font-weight: 700;
             letter-spacing: 3px;
             color: #FFFFFF;
-            margin-bottom: 6px;
+            margin-bottom: 4px;
         }
-        .tagline {
+        .date {
             font-size: 11px;
             color: var(--text-sec);
             letter-spacing: 1.5px;
-            margin-bottom: 28px;
+            margin-bottom: 24px;
             text-transform: uppercase;
         }
-        .search-box {
-            position: relative;
-            margin-bottom: 32px;
-        }
+        .search-box { margin-bottom: 28px; }
         input[type="text"] {
             width: 100%;
-            padding: 14px 20px;
+            padding: 13px 18px;
             background: var(--void);
             border: 1px solid var(--border);
             border-radius: 8px;
@@ -70,18 +64,18 @@
             font-family: inherit;
             font-size: 14px;
             outline: none;
-            transition: all 0.15s ease;
         }
         input[type="text"]:focus {
             border-color: var(--border-active);
-            box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.2);
+            box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.18);
         }
         .grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 12px;
-            margin-bottom: 24px;
+            margin-bottom: 22px;
         }
+        @media (max-width: 600px) { .grid { grid-template-columns: repeat(2, 1fr); } }
         .card {
             background: var(--elevated);
             border: 1px solid var(--border);
@@ -91,7 +85,6 @@
             text-decoration: none;
             font-size: 12px;
             font-weight: 500;
-            transition: all 0.12s ease-in-out;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -101,14 +94,14 @@
             background: var(--hover);
             border-color: var(--border-active);
             color: #FFFFFF;
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
         }
-        .card span.icon {
-            font-size: 18px;
+        .card span.glyph {
+            font-size: 16px;
+            color: #CBD5E1;
+            font-weight: 700;
         }
         .footer {
-            margin-top: 18px;
+            margin-top: 12px;
             font-size: 10px;
             color: var(--text-muted);
             letter-spacing: 0.5px;
@@ -117,51 +110,40 @@
 </head>
 <body>
     <div class="container">
-        <div class="emblem">❖ NEUXON OS</div>
-        <div class="tagline">Raspberry Pi 3B+ · 16-Bit Obsidian Environment</div>
+        <div class="clock" id="clk">00:00</div>
+        <div class="date" id="dt">NEUXON OS v5.1 // OBSIDIAN</div>
 
         <form action="https://duckduckgo.com/" method="GET" class="search-box">
-            <input type="text" name="q" placeholder="Type to search DuckDuckGo..." autofocus autocomplete="off">
+            <input type="text" name="q" placeholder="◆ Search DuckDuckGo..." autofocus autocomplete="off">
         </form>
 
         <div class="grid">
-            <a href="https://github.com" class="card">
-                <span class="icon">🐙</span>
-                <span>GitHub</span>
-            </a>
-            <a href="https://wikipedia.org" class="card">
-                <span class="icon">📖</span>
-                <span>Wikipedia</span>
-            </a>
-            <a href="https://reddit.com" class="card">
-                <span class="icon">💬</span>
-                <span>Reddit</span>
-            </a>
-            <a href="https://youtube.com" class="card">
-                <span class="icon">▶</span>
-                <span>YouTube</span>
-            </a>
-            <a href="https://wiki.archlinux.org" class="card">
-                <span class="icon">📚</span>
-                <span>ArchWiki</span>
-            </a>
-            <a href="https://docs.python.org/3/" class="card">
-                <span class="icon">🐍</span>
-                <span>Python Docs</span>
-            </a>
-            <a href="https://news.ycombinator.com" class="card">
-                <span class="icon">⚡</span>
-                <span>HackerNews</span>
-            </a>
-            <a href="https://raspberrypi.com" class="card">
-                <span class="icon">🍓</span>
-                <span>RPi Foundation</span>
-            </a>
+            <a href="https://github.com" class="card"><span class="glyph">[GH]</span><span>GitHub</span></a>
+            <a href="https://wikipedia.org" class="card"><span class="glyph">[WK]</span><span>Wikipedia</span></a>
+            <a href="https://reddit.com" class="card"><span class="glyph">[RD]</span><span>Reddit</span></a>
+            <a href="https://youtube.com" class="card"><span class="glyph">[▶]</span><span>YouTube</span></a>
+            <a href="https://wiki.archlinux.org" class="card"><span class="glyph">[AW]</span><span>ArchWiki</span></a>
+            <a href="https://docs.python.org/3/" class="card"><span class="glyph">[PY]</span><span>Python Docs</span></a>
+            <a href="https://news.ycombinator.com" class="card"><span class="glyph">[HN]</span><span>Hacker News</span></a>
+            <a href="https://www.raspberrypi.com/documentation/" class="card"><span class="glyph">[PI]</span><span>RPi Docs</span></a>
         </div>
 
         <div class="footer">
-            ARM64 Cortex-A53 · VideoCore IV vc4-kms-v3d · Labwc Wayland · ZRAM Active
+            NEUXON OS v5.1 · RPi3B+ ARM64 · VideoCore IV vc4-kms-v3d · Labwc Wayland
         </div>
     </div>
+    <script>
+        function tick() {
+            const d = new Date();
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            document.getElementById('clk').textContent = hh + ':' + mm;
+            document.getElementById('dt').textContent =
+                d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase()
+                + '  //  NEUXON OS v5.1';
+        }
+        tick();
+        setInterval(tick, 10000);
+    </script>
 </body>
 </html>

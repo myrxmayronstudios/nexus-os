@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Calculator
-Comment=Neuxon 16-Bit Monochrome Calculator
-Exec=/usr/local/bin/neuxon-calc
+Name=Galculator (Legacy)
+Comment=Alternative calculator
+Exec=galculator
 Icon=accessories-calculator
 Terminal=false
 Categories=Utility;Calculator;
-Keywords=calculator;math;scientific;galculator;
+NoDisplay=true

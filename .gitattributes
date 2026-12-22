@@ -11,12 +11,33 @@
 *.css text eol=lf
 *.ini text eol=lf
 *.txt text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
 *.theme text eol=lf
 *.plymouth text eol=lf
 *.script text eol=lf
 *.service text eol=lf
-neuxon-control text eol=lf
-neuxon-hud text eol=lf
+*.desktop text eol=lf
+*.list text eol=lf
+neuxon-* text eol=lf
+btop-wrapper text eol=lf
 autostart text eol=lf
+themerc text eol=lf
 themerc-override text eol=lf
 environment text eol=lf
+config text eol=lf
+motd text eol=lf
+issue text eol=lf
+os-release text eol=lf
+hostname text eol=lf
+hosts text eol=lf
+locale.gen text eol=lf
+# Binary overrides (placed last so they win over neuxon-* pattern)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.img binary
+*.xz binary
+*.iso binary

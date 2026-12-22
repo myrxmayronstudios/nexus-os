@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=LazyDocker
-Comment=Terminal UI for Docker containers and images
-Exec=foot -e lazydocker
+Comment=Terminal UI for Docker (requires Docker)
+Exec=/usr/local/bin/neuxon-launch lazydocker
 Icon=docker
 Terminal=false
 Categories=Development;
-Keywords=docker;containers;compose;
+NoDisplay=true

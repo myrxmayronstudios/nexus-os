@@ -1,52 +1,72 @@
 #!/usr/bin/env bash
-# Neuxon OS - ZRAM Configuration Script
-# Configures ZRAM swap for Raspberry Pi 3B+ (1GB RAM, 4 cores)
+# ============================================================================
+# Neuxon OS v5.1 - Single-Device Multi-Stream ZRAM Configuration
+# Optimized for Raspberry Pi 3B+ (1GB LPDDR2, 4x Cortex-A53)
+# Uses a single /dev/zram0 device (modern kernels parallelize compression
+# across all CPU cores internally with zero swap fragmentation).
+# ============================================================================
 set -euo pipefail
 
 echo "=== Neuxon OS ZRAM Setup ==="
 
-# Load the zram kernel module
-modprobe zram num_devices=4
-echo "[OK] Loaded zram module with 4 devices"
+# Load zram module cleanly (ignore if built into kernel or already loaded)
+if [ ! -e /sys/block/zram0 ]; then
+    modprobe zram num_devices=1 2>/dev/null || modprobe zram 2>/dev/null || true
+fi
 
-# Calculate total ZRAM size as 100% of physical RAM
+if [ ! -b /dev/zram0 ]; then
+    echo "[WARN] /dev/zram0 not available; skipping ZRAM setup."
+    exit 0
+fi
+
+# Skip if already active as swap
+if swapon --show=NAME --noheadings 2>/dev/null | grep -qx '/dev/zram0'; then
+    echo "[OK] /dev/zram0 is already active."
+    exit 0
+fi
+
+SYSFS="/sys/block/zram0"
+DEVICE="/dev/zram0"
+
+# Reset device if previously configured
+echo 1 > "${SYSFS}/reset" 2>/dev/null || true
+
+# Select best available compression algorithm (zstd > lz4 > lzo-rle > lzo)
+COMP_ALGO=""
+if [ -f "${SYSFS}/comp_algorithm" ]; then
+    AVAIL=$(cat "${SYSFS}/comp_algorithm" 2>/dev/null || true)
+    for algo in zstd lz4 lzo-rle lzo; do
+        if echo " ${AVAIL} " | grep -qE " \[?${algo}\]? "; then
+            if echo "${algo}" > "${SYSFS}/comp_algorithm" 2>/dev/null; then
+                COMP_ALGO="${algo}"
+                break
+            fi
+        fi
+    done
+fi
+echo "[INFO] Compression algorithm: ${COMP_ALGO:-kernel-default}"
+
+# Allocate 100% of physical RAM as virtual zstd swap pool
 TOTAL_MEM_KB=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
-TOTAL_ZRAM_KB=${TOTAL_MEM_KB}
+ZRAM_BYTES=$(( TOTAL_MEM_KB * 1024 ))
 echo "[INFO] Physical RAM: $(( TOTAL_MEM_KB / 1024 )) MB"
-echo "[INFO] Total ZRAM allocation: $(( TOTAL_ZRAM_KB / 1024 )) MB"
+echo "[INFO] ZRAM disksize: $(( ZRAM_BYTES / 1024 / 1024 )) MB"
 
-# Number of CPU cores (4 for RPi 3B+)
-NUM_CORES=4
+echo "${ZRAM_BYTES}" > "${SYSFS}/disksize"
 
-# Each device gets 25% of total ZRAM allocation
-PER_DEVICE_KB=$(( TOTAL_ZRAM_KB / NUM_CORES ))
-PER_DEVICE_BYTES=$(( PER_DEVICE_KB * 1024 ))
+# Limit memory streams to CPU count if supported (older kernels ignore)
+if [ -f "${SYSFS}/max_comp_streams" ]; then
+    NCPU=$(nproc 2>/dev/null || echo 4)
+    echo "${NCPU}" > "${SYSFS}/max_comp_streams" 2>/dev/null || true
+fi
 
-echo "[INFO] Per-device ZRAM size: $(( PER_DEVICE_KB / 1024 )) MB"
-echo "[INFO] Compression algorithm: zstd"
+mkswap -L "neuxon-zram" "${DEVICE}" > /dev/null 2>&1
+swapon -p 100 "${DEVICE}"
+echo "[OK] ${DEVICE} active ($(( ZRAM_BYTES / 1024 / 1024 )) MB, ${COMP_ALGO:-default}, priority 100)"
 
-# Configure each zram device
-for i in $(seq 0 $(( NUM_CORES - 1 ))); do
-    DEVICE="/dev/zram${i}"
-    SYSFS="/sys/block/zram${i}"
+# Apply ZRAM-friendly VM settings
+sysctl -w vm.swappiness=100 > /dev/null 2>&1 || true
+sysctl -w vm.page-cluster=0 > /dev/null 2>&1 || true
+sysctl -w vm.vfs_cache_pressure=50 > /dev/null 2>&1 || true
 
-    # Set compression algorithm
-    echo zstd > "${SYSFS}/comp_algorithm"
-
-    # Set device size
-    echo "${PER_DEVICE_BYTES}" > "${SYSFS}/disksize"
-
-    # Create swap and enable with priority 100
-    mkswap "${DEVICE}" > /dev/null 2>&1
-    swapon -p 100 "${DEVICE}"
-
-    echo "[OK] ${DEVICE}: $(( PER_DEVICE_KB / 1024 )) MB (zstd, priority 100)"
-done
-
-# Apply sysctl settings for ZRAM-optimized swapping
-sysctl -w vm.swappiness=100 > /dev/null
-sysctl -w vm.page-cluster=0 > /dev/null
-sysctl -w vm.vfs_cache_pressure=50 > /dev/null
-
-echo "[OK] sysctl: swappiness=100, page-cluster=0, vfs_cache_pressure=50"
 echo "=== ZRAM setup complete ==="

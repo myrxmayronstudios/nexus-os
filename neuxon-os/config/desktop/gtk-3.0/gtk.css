@@ -1,36 +1,43 @@
 /* ============================================================================
- * Neuxon OS v5.0 - 16-Bit Obsidian GTK 3.0 Stylesheet
- * Void Base: #050608 | Frosted Panel: rgba(10, 13, 18, 0.82)
- * Elevated Surface: rgba(18, 22, 30, 0.90) | Hover Pill: rgba(42, 51, 68, 0.92)
- * Active Focus Border: #CBD5E1 | Text Primary: #F1F5F9 | Text Muted: #94A3B8
+ * Neuxon OS v5.1 - Complete 16-Bit Obsidian GTK 3.0 Stylesheet
+ * Prevents ALL white-on-white / dark-on-dark artifacts across GTK3 apps
+ * (PCManFM, Mousepad, Pavucontrol, File Choosers, Neuxon Suite)
  * ============================================================================ */
 
-/* Master GTK Theme Colors */
 @define-color theme_base_color #050608;
 @define-color theme_bg_color #0a0d12;
 @define-color theme_fg_color #f1f5f9;
 @define-color theme_selected_bg_color #2a3344;
 @define-color theme_selected_fg_color #ffffff;
+@define-color insensitive_bg_color #0d1016;
+@define-color insensitive_fg_color #64748b;
 @define-color borders rgba(168, 178, 193, 0.24);
 
-/* Base Window */
 window,
+dialog,
 .background {
-    background-color: #050608;
+    background-color: #0a0d12;
     color: #f1f5f9;
     font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
     font-size: 10pt;
 }
 
+label {
+    color: #f1f5f9;
+}
+
+label:disabled {
+    color: #64748b;
+}
+
 /* Headerbars and Titlebars */
 headerbar,
 .titlebar {
-    background-color: rgba(10, 13, 18, 0.82);
+    background-color: rgba(10, 13, 18, 0.92);
     border-bottom: 1px solid rgba(168, 178, 193, 0.24);
     color: #f1f5f9;
     min-height: 32px;
     padding: 0 8px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 headerbar .title {
@@ -43,90 +50,135 @@ headerbar .subtitle {
     color: #94a3b8;
 }
 
+/* Toolbars & Statusbars */
+toolbar,
+.toolbar {
+    background-color: #0a0d12;
+    border-bottom: 1px solid rgba(168, 178, 193, 0.20);
+    color: #f1f5f9;
+    padding: 4px;
+}
+
+statusbar {
+    background-color: #0e1218;
+    border-top: 1px solid rgba(168, 178, 193, 0.20);
+    color: #94a3b8;
+    padding: 2px 8px;
+}
+
 /* Standard Buttons */
 button {
-    background-color: rgba(18, 22, 30, 0.90);
+    background-color: #12161e;
     color: #f1f5f9;
     border: 1px solid rgba(168, 178, 193, 0.24);
     border-radius: 6px;
     padding: 4px 12px;
-    transition: all 0.1s ease;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 button:hover {
-    background-color: rgba(42, 51, 68, 0.92);
+    background-color: #2a3344;
     color: #ffffff;
     border-color: #cbd5e1;
 }
 
 button:active,
 button:checked {
+    background-color: #334155;
+    color: #ffffff;
+    border-color: #cbd5e1;
+}
+
+button:disabled {
+    background-color: #0d1016;
+    color: #64748b;
+    border-color: rgba(168, 178, 193, 0.12);
+}
+
+/* Entries & Spinbuttons */
+entry,
+spinbutton,
+combobox button {
+    background-color: #050608;
+    color: #f1f5f9;
+    border: 1px solid rgba(168, 178, 193, 0.26);
+    border-radius: 6px;
+    padding: 5px 8px;
+    caret-color: #f1f5f9;
+}
+
+entry:focus,
+spinbutton:focus-within {
+    border-color: #cbd5e1;
+}
+
+/* Menus & Popovers */
+menubar {
+    background-color: #0a0d12;
+    color: #f1f5f9;
+    border-bottom: 1px solid rgba(168, 178, 193, 0.18);
+}
+
+menu,
+.menu,
+popover.background {
+    background-color: #0d1118;
+    color: #f1f5f9;
+    border: 1px solid #8a96a8;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+menuitem {
+    color: #f1f5f9;
+    padding: 6px 12px;
+    border-radius: 4px;
+}
+
+menuitem:hover {
+    background-color: #2a3344;
+    color: #ffffff;
+}
+
+/* Tooltips */
+tooltip,
+tooltip.background {
+    background-color: #0d1118;
+    color: #f1f5f9;
+    border: 1px solid #8a96a8;
+    border-radius: 4px;
+}
+
+/* Notebooks / Tabs */
+notebook,
+notebook > stack {
+    background-color: #0a0d12;
+    color: #f1f5f9;
+    border: 1px solid rgba(168, 178, 193, 0.20);
+}
+
+notebook > header {
+    background-color: #050608;
+    border-color: rgba(168, 178, 193, 0.20);
+}
+
+notebook > header tab {
+    background-color: #0e1218;
+    color: #94a3b8;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+}
+
+notebook > header tab:checked {
     background-color: #2a3344;
     color: #ffffff;
     border-color: #cbd5e1;
 }
 
-/* Text Entries and Inputs */
-entry {
-    background-color: #050608;
-    color: #f1f5f9;
-    border: 1px solid rgba(168, 178, 193, 0.24);
-    border-radius: 6px;
-    padding: 6px 10px;
-    caret-color: #f1f5f9;
-}
-
-entry:focus {
-    border-color: #cbd5e1;
-    box-shadow: 0 0 0 1px #cbd5e1;
-}
-
-/* Menus and Popovers */
-menu,
-.menu,
-popover.background {
-    background-color: rgba(10, 13, 18, 0.95);
-    color: #f1f5f9;
-    border: 1px solid #8a96a8;
-    border-radius: 6px;
-    padding: 4px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
-}
-
-menuitem {
-    color: #f1f5f9;
-    padding: 6px 14px;
-    border-radius: 4px;
-}
-
-menuitem:hover {
-    background-color: rgba(42, 51, 68, 0.92);
-    color: #ffffff;
-}
-
-/* Scrollbars */
-scrollbar,
-scrollbar.vertical,
-scrollbar.horizontal {
-    background-color: transparent;
-    border: none;
-}
-
-scrollbar slider {
-    background-color: rgba(148, 163, 184, 0.3);
-    border-radius: 4px;
-    min-width: 6px;
-    min-height: 6px;
-}
-
-scrollbar slider:hover {
-    background-color: rgba(203, 213, 225, 0.6);
-}
-
-/* Views, Lists and Trees */
+/* Views, Lists, Trees & Editable Text Areas */
 treeview,
+treeview.view,
 textview,
+textview text,
 iconview,
 list,
 row {
@@ -134,8 +186,85 @@ row {
     color: #f1f5f9;
 }
 
+treeview header button {
+    background-color: #12161e;
+    color: #cbd5e1;
+    border-radius: 0;
+}
+
 row:selected,
-treeview:selected {
+treeview.view:selected,
+iconview:selected,
+textview text selection {
     background-color: #2a3344;
     color: #ffffff;
+}
+
+/* Checkboxes, Radios, Switches, Scales & Progressbars */
+checkbutton check,
+radiobutton radio {
+    background-color: #050608;
+    border: 1px solid #8a96a8;
+}
+
+checkbutton check:checked,
+radiobutton radio:checked {
+    background-color: #cbd5e1;
+    color: #050608;
+}
+
+switch {
+    background-color: #1e242f;
+    border: 1px solid rgba(168, 178, 193, 0.30);
+    border-radius: 12px;
+}
+
+switch:checked {
+    background-color: #cbd5e1;
+}
+
+scale trough,
+progressbar trough {
+    background-color: #12161e;
+    border: 1px solid rgba(168, 178, 193, 0.20);
+    border-radius: 4px;
+    min-height: 6px;
+}
+
+scale highlight,
+progressbar progress {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+}
+
+scale slider {
+    background-color: #f1f5f9;
+    border: 1px solid #050608;
+    border-radius: 50%;
+    min-width: 14px;
+    min-height: 14px;
+}
+
+/* Scrollbars */
+scrollbar,
+scrollbar trough {
+    background-color: #050608;
+    border: none;
+}
+
+scrollbar slider {
+    background-color: rgba(148, 163, 184, 0.35);
+    border-radius: 4px;
+    min-width: 6px;
+    min-height: 6px;
+}
+
+scrollbar slider:hover {
+    background-color: rgba(203, 213, 225, 0.65);
+}
+
+separator {
+    background-color: rgba(168, 178, 193, 0.20);
+    min-width: 1px;
+    min-height: 1px;
 }

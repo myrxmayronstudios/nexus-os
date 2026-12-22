@@ -18,6 +18,7 @@
             "wlr/taskbar"
         ],
         "modules-right": [
+            "tray",
             "custom/volume",
             "network",
             "cpu",
@@ -27,90 +28,107 @@
             "custom/power"
         ],
         "custom/start": {
-            "format": "❖ START",
-            "tooltip-format": "Start Menu (Win or Win+Space)",
+            "format": "◆ START",
+            "tooltip-format": "Start Menu (Win+Space / Win+S)",
             "on-click": "fuzzel"
         },
         "custom/ws1": {
-            "format": "[ 1 ]",
+            "exec": "/usr/local/bin/neuxon-ws status 1",
+            "return-type": "json",
+            "interval": "once",
+            "signal": 9,
             "tooltip-format": "Workspace 1 (Win+1)",
-            "on-click": "wtype -M logo -k 1 -m logo 2>/dev/null || true"
+            "on-click": "/usr/local/bin/neuxon-ws switch 1"
         },
         "custom/ws2": {
-            "format": "[ 2 ]",
+            "exec": "/usr/local/bin/neuxon-ws status 2",
+            "return-type": "json",
+            "interval": "once",
+            "signal": 9,
             "tooltip-format": "Workspace 2 (Win+2)",
-            "on-click": "wtype -M logo -k 2 -m logo 2>/dev/null || true"
+            "on-click": "/usr/local/bin/neuxon-ws switch 2"
         },
         "custom/ws3": {
-            "format": "[ 3 ]",
+            "exec": "/usr/local/bin/neuxon-ws status 3",
+            "return-type": "json",
+            "interval": "once",
+            "signal": 9,
             "tooltip-format": "Workspace 3 (Win+3)",
-            "on-click": "wtype -M logo -k 3 -m logo 2>/dev/null || true"
+            "on-click": "/usr/local/bin/neuxon-ws switch 3"
         },
         "custom/ws4": {
-            "format": "[ 4 ]",
+            "exec": "/usr/local/bin/neuxon-ws status 4",
+            "return-type": "json",
+            "interval": "once",
+            "signal": 9,
             "tooltip-format": "Workspace 4 (Win+4)",
-            "on-click": "wtype -M logo -k 4 -m logo 2>/dev/null || true"
+            "on-click": "/usr/local/bin/neuxon-ws switch 4"
         },
         "wlr/taskbar": {
             "format": "{icon} {title}",
             "icon-size": 16,
-            "max-length": 42,
             "all-outputs": true,
-            "active-first": true,
             "tooltip-format": "{title}",
             "on-click": "activate",
             "on-click-middle": "close",
             "on-click-right": "minimize-raise"
         },
+        "tray": {
+            "icon-size": 16,
+            "spacing": 6
+        },
         "custom/volume": {
             "exec": "/usr/local/bin/neuxon-volume-status",
             "return-type": "json",
-            "interval": 2,
+            "interval": 3,
+            "signal": 8,
             "format": "{text}",
             "tooltip": true,
-            "on-click": "/usr/local/bin/neuxon-launch audio",
+            "on-click": "/usr/local/bin/neuxon-settings audio",
             "on-click-right": "/usr/local/bin/neuxon-volume-status toggle-mute",
             "on-scroll-up": "/usr/local/bin/neuxon-volume-status up",
             "on-scroll-down": "/usr/local/bin/neuxon-volume-status down"
         },
         "network": {
             "interval": 4,
-            "format-wifi": "[ 📶 {signalStrength}% ]",
-            "format-ethernet": "[ 🌐 ETH ]",
-            "format-disconnected": "[ ⚠ OFFLINE ]",
+            "format-wifi": "[ WIFI {signalStrength}% ]",
+            "format-ethernet": "[ ETH ]",
+            "format-disconnected": "[ OFFLINE ]",
             "tooltip-format-wifi": "SSID: {essid} | IP: {ipaddr} | Signal: {signalStrength}%",
             "tooltip-format-ethernet": "Interface: {ifname} | IP: {ipaddr}",
+            "tooltip-format-disconnected": "No active network connection (Click to configure)",
             "on-click": "/usr/local/bin/neuxon-settings network"
         },
         "cpu": {
-            "format": "[ CPU {usage:2}% ]",
+            "format": "[ CPU {usage}% ]",
             "interval": 2,
             "tooltip": true,
             "on-click": "/usr/local/bin/neuxon-btop-open"
         },
         "temperature": {
             "thermal-zone": 0,
-            "format": "[ TEMP {temperatureC}°C ]",
+            "format": "[ {temperatureC}°C ]",
             "critical-threshold": 75,
-            "format-critical": "[ ! TEMP {temperatureC}°C ]",
+            "format-critical": "[ ! {temperatureC}°C ]",
             "interval": 3,
             "tooltip-format": "BCM2837B0 Core Temp: {temperatureC}°C",
             "on-click": "/usr/local/bin/neuxon-btop-open"
         },
         "memory": {
-            "format": "[ RAM {used:0.0f}M ]",
+            "format": "[ RAM {used:0.1f}G ]",
             "interval": 2,
-            "tooltip-format": "RAM: {used:0.2f}GB / {total:0.2f}GB ({percentage}%)",
+            "tooltip-format": "RAM: {used:0.2f}GiB / {total:0.2f}GiB ({percentage}%)\nSwap: {swapUsed:0.2f}GiB / {swapTotal:0.2f}GiB ({swapPercentage}%)",
             "on-click": "/usr/local/bin/neuxon-btop-open"
         },
         "clock": {
             "format": "[ {:%H:%M | %a %b %d} ]",
             "interval": 1,
-            "tooltip-format": "<tt><small>{calendar}</small></tt>"
+            "tooltip-format": "<tt><small>{calendar}</small></tt>",
+            "on-click": "/usr/local/bin/neuxon-launch calendar"
         },
         "custom/power": {
             "format": "⏻",
-            "tooltip-format": "Power Options (Win+P)",
+            "tooltip-format": "Power Options (Win+P / Ctrl+Alt+Del)",
             "on-click": "/usr/local/bin/neuxon-power"
         }
     }

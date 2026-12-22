@@ -1,65 +1,95 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Volume Status & Control Helper
+# Neuxon OS v5.1 - Volume Status & Control Helper (Instant Waybar RTMIN+8)
+# Usage: neuxon-volume-status [status | up | down | toggle-mute | set <0-150>]
 # ============================================================================
 set -u
 
 ACTION="${1:-status}"
+notify_bar() { pkill -RTMIN+8 waybar 2>/dev/null || true; }
 
-case "$ACTION" in
-    up)
-        if command -v wpctl &>/dev/null; then
-            wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+
-        elif command -v amixer &>/dev/null; then
-            amixer -q set Master 5%+
+detect_alsa_ctrl() {
+    local c
+    for c in Master PCM Headphone HDMI; do
+        if amixer get "$c" >/dev/null 2>&1; then
+            echo "$c"
+            return 0
         fi
+    done
+    return 1
+}
+
+case "${ACTION}" in
+    up)
+        if command -v wpctl >/dev/null 2>&1; then
+            wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ 2>/dev/null || true
+        elif command -v amixer >/dev/null 2>&1; then
+            CTRL="$(detect_alsa_ctrl || true)"
+            [ -n "${CTRL}" ] && amixer -q set "${CTRL}" 5%+ 2>/dev/null || true
+        fi
+        notify_bar
         exit 0
         ;;
     down)
-        if command -v wpctl &>/dev/null; then
-            wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
-        elif command -v amixer &>/dev/null; then
-            amixer -q set Master 5%-
+        if command -v wpctl >/dev/null 2>&1; then
+            wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- 2>/dev/null || true
+        elif command -v amixer >/dev/null 2>&1; then
+            CTRL="$(detect_alsa_ctrl || true)"
+            [ -n "${CTRL}" ] && amixer -q set "${CTRL}" 5%- 2>/dev/null || true
         fi
+        notify_bar
+        exit 0
+        ;;
+    set)
+        PCT="${2:-50}"
+        PCT="$(awk -v p="${PCT}" 'BEGIN {v=int(p+0.5); if (v<0) v=0; if (v>150) v=150; print v}')"
+        if command -v wpctl >/dev/null 2>&1; then
+            wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ "${PCT}%" 2>/dev/null || true
+        elif command -v amixer >/dev/null 2>&1; then
+            CTRL="$(detect_alsa_ctrl || true)"
+            [ -n "${CTRL}" ] && amixer -q set "${CTRL}" "${PCT}%" 2>/dev/null || true
+        fi
+        notify_bar
         exit 0
         ;;
     toggle-mute)
-        if command -v wpctl &>/dev/null; then
-            wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
-        elif command -v amixer &>/dev/null; then
-            amixer -q set Master toggle
+        if command -v wpctl >/dev/null 2>&1; then
+            wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle 2>/dev/null || true
+        elif command -v amixer >/dev/null 2>&1; then
+            CTRL="$(detect_alsa_ctrl || true)"
+            [ -n "${CTRL}" ] && amixer -q set "${CTRL}" toggle 2>/dev/null || true
         fi
+        notify_bar
         exit 0
         ;;
     status|*)
-        vol=50
+        vol=""
         muted=0
 
-        if command -v wpctl &>/dev/null; then
-            raw=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || true)
-            if [ -n "$raw" ]; then
-                v_float=$(echo "$raw" | awk '{print $2}')
-                vol=$(awk -v v="$v_float" 'BEGIN {print int(v * 100)}')
-                if echo "$raw" | grep -q '\[MUTED\]'; then
-                    muted=1
-                fi
-            fi
-        elif command -v amixer &>/dev/null; then
-            out=$(amixer get Master 2>/dev/null || true)
-            if [ -n "$out" ]; then
-                vol=$(echo "$out" | grep -o "[0-9]*%" | head -n1 | tr -d '%')
-                if echo "$out" | grep -q '\[off\]'; then
-                    muted=1
-                fi
+        if command -v wpctl >/dev/null 2>&1; then
+            raw="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || true)"
+            if [ -n "${raw}" ]; then
+                v_float="$(echo "${raw}" | awk '{print $2}')"
+                vol="$(awk -v v="${v_float}" 'BEGIN {print int(v * 100 + 0.5)}')"
+                echo "${raw}" | grep -q '\[MUTED\]' && muted=1
             fi
         fi
 
-        vol=${vol:-50}
+        if [ -z "${vol}" ] && command -v amixer >/dev/null 2>&1; then
+            CTRL="$(detect_alsa_ctrl || true)"
+            if [ -n "${CTRL}" ]; then
+                out="$(amixer get "${CTRL}" 2>/dev/null || true)"
+                vol="$(echo "${out}" | grep -oE '[0-9]+%' | head -n1 | tr -d '%' || true)"
+                echo "${out}" | grep -q '\[off\]' && muted=1
+            fi
+        fi
 
-        if [ "$muted" -eq 1 ]; then
-            printf '{"text": "[ 🔇 MUTE ]", "tooltip": "Audio Muted (Click to open mixer, Right-click to unmute)", "class": "muted"}\n'
+        if [ -z "${vol}" ]; then
+            printf '{"text": "[ VOL -- ]", "tooltip": "No audio sink detected (Click to open Audio Settings)", "class": "muted"}\n'
+        elif [ "${muted}" -eq 1 ]; then
+            printf '{"text": "[ MUTE ]", "tooltip": "Audio Muted (%d%%) - Right-click to unmute, Click for Audio Settings", "class": "muted"}\n' "${vol}"
         else
-            printf '{"text": "[ 🔊 %2d%% ]", "tooltip": "Volume: %d%% (Scroll to adjust, Click for mixer, Right-click to mute)", "class": "normal"}\n' "$vol" "$vol"
+            printf '{"text": "[ VOL %d%% ]", "tooltip": "Volume: %d%% (Scroll to adjust, Right-click mute, Click Audio Settings)", "class": "normal"}\n' "${vol}" "${vol}"
         fi
         ;;
 esac

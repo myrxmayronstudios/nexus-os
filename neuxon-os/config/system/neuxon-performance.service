@@ -1,11 +1,11 @@
 [Unit]
-Description=Neuxon OS CPU Performance Governor
+Description=Neuxon OS CPU Governor (Cool-Idle Ondemand / Schedutil)
 After=sysinit.target
 DefaultDependencies=no
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -f "$g" ] && echo performance > "$g" || true; done'
+ExecStart=/bin/sh -c 'gov=ondemand; [ -f /etc/neuxon/cpu-governor ] && gov=$(cat /etc/neuxon/cpu-governor); for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -f "$g" ] || continue; avail=$(cat "${g%scaling_governor}scaling_available_governors" 2>/dev/null || true); if echo " $avail " | grep -q " $gov "; then echo "$gov" > "$g" || true; elif echo " $avail " | grep -q " schedutil "; then echo schedutil > "$g" || true; elif echo " $avail " | grep -q " ondemand "; then echo ondemand > "$g" || true; fi; done'
 RemainAfterExit=yes
 
 [Install]

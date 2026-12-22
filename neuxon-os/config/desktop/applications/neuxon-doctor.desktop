@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Neuxon Doctor (Health & Repair)
+Comment=Run system diagnostics, repair configs, and respawn widgets
+Exec=/usr/local/bin/neuxon-launch doctor
+Icon=dialog-information
+Terminal=false
+Categories=System;Utility;
+Keywords=doctor;repair;heal;diagnostics;health;

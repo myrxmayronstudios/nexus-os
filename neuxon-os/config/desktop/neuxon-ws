@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Neuxon OS v5.1 - Labwc Workspace State & Waybar Active Indicator Helper
+# Usage:
+#   neuxon-ws set <1-4>      (called from labwc rc.xml keybinds)
+#   neuxon-ws switch <1-4>   (called from Waybar click)
+#   neuxon-ws status <1-4>   (called by Waybar custom/wsN JSON module)
+# ============================================================================
+set -u
+
+STATE_FILE="${XDG_RUNTIME_DIR:-/tmp}/neuxon-workspace"
+CMD="${1:-status}"
+WS="${2:-1}"
+
+case "${WS}" in
+    1|2|3|4) ;;
+    *) WS=1 ;;
+esac
+
+case "${CMD}" in
+    set)
+        printf '%s\n' "${WS}" > "${STATE_FILE}"
+        pkill -RTMIN+9 waybar 2>/dev/null || true
+        ;;
+    switch)
+        printf '%s\n' "${WS}" > "${STATE_FILE}"
+        if command -v wtype >/dev/null 2>&1; then
+            wtype -M logo -k "${WS}" -m logo 2>/dev/null || true
+        fi
+        pkill -RTMIN+9 waybar 2>/dev/null || true
+        ;;
+    status|*)
+        CURRENT=1
+        if [ -f "${STATE_FILE}" ]; then
+            RAW="$(cat "${STATE_FILE}" 2>/dev/null || echo 1)"
+            case "${RAW}" in
+                1|2|3|4) CURRENT="${RAW}" ;;
+            esac
+        fi
+        if [ "${CURRENT}" = "${WS}" ]; then
+            printf '{"text": "[ %s ]", "class": "active", "tooltip": "Workspace %s (Active)"}\n' "${WS}" "${WS}"
+        else
+            printf '{"text": "%s", "class": "inactive", "tooltip": "Switch to Workspace %s (Win+%s)"}\n' "${WS}" "${WS}" "${WS}"
+        fi
+        ;;
+esac

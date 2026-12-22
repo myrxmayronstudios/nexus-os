@@ -1,67 +1,101 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Stealth 16-Bit Obsidian Glass Labwc Autostart
+# Neuxon OS v5.1 - Stealth 16-Bit Obsidian Glass Labwc Autostart
 # Target: Raspberry Pi 3B+ (ARM64 Cortex-A53, VideoCore IV vc4-kms-v3d)
-# ============================================================================
-# Launched automatically by labwc on session startup.
-# All persistent services are backgrounded cleanly to avoid blocking compositor.
 # ============================================================================
 
 # --- 1. Wait for Wayland display socket to become ready ---
-for _ in $(seq 1 30); do
+for _ in $(seq 1 40); do
     if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]; then
         break
     fi
     sleep 0.1
 done
 
-# --- 2. Ensure seatd is running (for unprivileged Wayland sessions) ---
-if ! pgrep -x seatd > /dev/null 2>&1; then
-    sudo seatd -g video &
-    sleep 0.2
+# --- 2. Export session environment to dbus / systemd ---
+dbus-update-activation-environment --systemd \
+    WAYLAND_DISPLAY \
+    DISPLAY \
+    XDG_CURRENT_DESKTOP \
+    XDG_SESSION_TYPE \
+    XDG_SESSION_DESKTOP \
+    XDG_RUNTIME_DIR 2>/dev/null || true
+
+# --- 3. Initialize user XDG directories (Desktop, Downloads, Documents, etc.) ---
+if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+    xdg-user-dirs-update 2>/dev/null || true
 fi
-
-# --- 3. Cursor theme, font cache & runtime environment ---
-export XCURSOR_THEME="Adwaita"
-export XCURSOR_SIZE=18
-fc-cache -fv > /tmp/fc-cache.log 2>&1 &
-
-# Ensure user directories and startpage exist
 mkdir -p "${HOME}/.local/share/neuxon" "${HOME}/Pictures/Screenshots"
 if [ ! -f "${HOME}/.local/share/neuxon/startpage.html" ] && [ -f /usr/local/share/neuxon/startpage.html ]; then
     cp /usr/local/share/neuxon/startpage.html "${HOME}/.local/share/neuxon/startpage.html"
 fi
 
-# --- 4. Wallpaper Generation & Layer-Shell Initialization ---
-if [ ! -f /usr/share/backgrounds/neuxon-binary.png ]; then
-    if [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
-        /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
-    fi
+# --- 4. Reset workspace indicator state to Workspace 1 ---
+if [ -x /usr/local/bin/neuxon-ws ]; then
+    /usr/local/bin/neuxon-ws set 1 >/dev/null 2>&1 || true
 fi
 
-if [ -f /usr/share/backgrounds/neuxon-binary.png ]; then
-    if command -v swaybg &>/dev/null; then
-        swaybg -i /usr/share/backgrounds/neuxon-binary.png -m fill &
-    elif command -v wbg &>/dev/null; then
-        wbg /usr/share/backgrounds/neuxon-binary.png &
+# --- 5. Apply saved display mode (if user saved one in Settings) ---
+if [ -f "${HOME}/.config/neuxon/display.sh" ]; then
+    bash "${HOME}/.config/neuxon/display.sh" >/tmp/neuxon-display.log 2>&1 || true
+fi
+
+# --- 6. Adapt desktop widget geometry to actual screen resolution ---
+if [ -x /usr/local/bin/neuxon-layout ]; then
+    /usr/local/bin/neuxon-layout >/tmp/neuxon-layout.log 2>&1 || true
+fi
+
+# --- 7. Cursor & GTK dark mode preference ---
+export XCURSOR_THEME="Adwaita"
+export XCURSOR_SIZE=18
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface font-name 'JetBrains Mono 10' 2>/dev/null || true
+fi
+
+# --- 8. Wallpaper Initialization (respects user-selected wallpaper) ---
+WALLPAPER="/usr/share/backgrounds/neuxon-binary.png"
+if [ -f "${HOME}/.config/neuxon/wallpaper" ]; then
+    SAVED_WP=$(cat "${HOME}/.config/neuxon/wallpaper" 2>/dev/null || true)
+    [ -f "${SAVED_WP}" ] && WALLPAPER="${SAVED_WP}"
+fi
+if [ ! -f "${WALLPAPER}" ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
+    /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
+fi
+
+if [ -f "${WALLPAPER}" ]; then
+    if command -v swaybg >/dev/null 2>&1; then
+        swaybg -i "${WALLPAPER}" -m fill &
+    elif command -v wbg >/dev/null 2>&1; then
+        wbg "${WALLPAPER}" &
     fi
 elif [ -f /usr/share/backgrounds/neuxon/default.png ]; then
     swaybg -i /usr/share/backgrounds/neuxon/default.png -m fill &
 else
     swaybg -c '#050608' &
 fi
-sleep 0.3
-
-# --- 5. Embed and Force Live btop Widget on Boot (Immediately After Wallpaper) ---
-# Launches strictly as the embedded desktop widget instance (app-id: neuxon-btop)
-if [ -x /usr/local/bin/neuxon-btop-widget ]; then
-    /usr/local/bin/neuxon-btop-widget &
-else
-    foot --app-id=neuxon-btop --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" --window-size-chars=98x30 -e /usr/bin/btop --utf-force &
-fi
 sleep 0.2
 
-# --- 6. Start Waybar (Top Windows-Familiar Taskbar & Centered Floating Dock) ---
+# --- 9. Start Polkit Auth Agent (for GUI privilege prompts) ---
+if command -v lxpolkit >/dev/null 2>&1 && ! pgrep -x lxpolkit >/dev/null 2>&1; then
+    lxpolkit >/tmp/lxpolkit.log 2>&1 &
+fi
+
+# --- 10. Start Audio Stack (PipeWire + PipeWire-Pulse + WirePlumber) ---
+if command -v pipewire >/dev/null 2>&1 && ! pgrep -x pipewire >/dev/null 2>&1; then
+    pipewire >/tmp/pipewire.log 2>&1 &
+    sleep 0.3
+    if command -v wireplumber >/dev/null 2>&1 && ! pgrep -x wireplumber >/dev/null 2>&1; then
+        wireplumber >/tmp/wireplumber.log 2>&1 &
+    fi
+    if command -v pipewire-pulse >/dev/null 2>&1 && ! pgrep -x pipewire-pulse >/dev/null 2>&1; then
+        pipewire-pulse >/tmp/pipewire-pulse.log 2>&1 &
+    fi
+fi
+
+# --- 11. Start Waybar (Top Taskbar & Bottom Floating Dock) ---
 WAYBAR_STYLE="${HOME}/.config/waybar/style.css"
 [ -f "${WAYBAR_STYLE}" ] || WAYBAR_STYLE="/etc/xdg/waybar/style.css"
 
@@ -72,45 +106,36 @@ fi
 if [ -f "${HOME}/.config/waybar/config-dock.jsonc" ]; then
     waybar -c "${HOME}/.config/waybar/config-dock.jsonc" -s "${WAYBAR_STYLE}" > /tmp/waybar-dock.log 2>&1 &
 fi
+sleep 0.2
 
-# Fallback if separate configs are not used
-if ! pgrep -x waybar >/dev/null 2>&1; then
-    if [ -f "${HOME}/.config/waybar/config" ]; then
-        waybar -c "${HOME}/.config/waybar/config" -s "${WAYBAR_STYLE}" > /tmp/waybar.log 2>&1 &
-    elif [ -f /etc/xdg/waybar/config ]; then
-        waybar -c /etc/xdg/waybar/config -s "${WAYBAR_STYLE}" > /tmp/waybar.log 2>&1 &
+# --- 12. Start Mako (Monochrome Toast Notifications) ---
+if command -v mako >/dev/null 2>&1 && ! pgrep -x mako >/dev/null 2>&1; then
+    mako > /tmp/mako.log 2>&1 &
+fi
+
+# --- 13. Start Idle / DPMS / Auto-Lock Manager ---
+if [ -x /usr/local/bin/neuxon-idle ]; then
+    /usr/local/bin/neuxon-idle >/tmp/neuxon-idle.log 2>&1 &
+fi
+
+# --- 14. Launch Desktop Telemetry Widgets (unless user hid them) ---
+if [ ! -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-widgets-hidden" ]; then
+    if [ -x /usr/local/bin/neuxon-btop-widget ]; then
+        /usr/local/bin/neuxon-btop-widget &
     fi
+    sleep 0.15
+    foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
+    sleep 0.1
+    foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget &
+    sleep 0.1
+    foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
+    sleep 0.1
+    foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget &
+    sleep 0.1
+    foot --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget &
 fi
-sleep 0.2
 
-# --- 7. Start Mako (Monochrome Toast Notifications) ---
-mako > /tmp/mako.log 2>&1 &
-
-# --- 8. Start PipeWire / WirePlumber audio subsystem if present ---
-if command -v pipewire &>/dev/null && ! pgrep -x pipewire >/dev/null 2>&1; then
-    pipewire &
-    sleep 0.2
-    wireplumber &
+# --- 15. Start Autonomous Self-Healing Watchdog ---
+if [ -x /usr/local/bin/neuxon-doctor ]; then
+    /usr/local/bin/neuxon-doctor --daemon &
 fi
-
-# --- 9. Launch Remaining Desktop Widgets ---
-sleep 0.2
-foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
-sleep 0.1
-foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget &
-sleep 0.1
-foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
-sleep 0.1
-foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget &
-sleep 0.1
-foot --app-id=neuxon-matrix --title="[ 06 // KERNEL DMESG & RING IPC STREAM ]" -e /usr/local/bin/neuxon-matrix-widget &
-
-# --- 10. Start Autonomous Self-Healing Daemon Watchdog ---
-/usr/local/bin/neuxon-doctor --daemon &
-
-# --- 11. Import environment into systemd / dbus ---
-dbus-update-activation-environment --systemd \
-    WAYLAND_DISPLAY \
-    XDG_CURRENT_DESKTOP \
-    XDG_SESSION_TYPE \
-    XDG_SESSION_DESKTOP 2>/dev/null &

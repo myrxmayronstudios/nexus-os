@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Neuxon OS v5.1 - Responsive Desktop Widget Layout Adapter
+Detects the active display resolution via wlr-randr and adjusts ONLY the
+MoveTo/ResizeTo coordinates for desktop widgets in ~/.config/labwc/rc.xml
+so widgets never clip off-screen on 1366x768, 1280x720, 1024x768, or 800x480!
+"""
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+RC_PATH = os.path.expanduser("~/.config/labwc/rc.xml")
+
+
+def detect_resolution():
+    """Return (width, height) of primary enabled Wayland output, or None."""
+    try:
+        out = subprocess.check_output(["wlr-randr"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+    except Exception:
+        return None
+
+    # Prefer the line marked '(current)'
+    m = re.search(r"(\d+)x(\d+)\s+px[^\n]*\(current\)", out)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    # Fallback: first mode line
+    m = re.search(r"(\d+)x(\d+)\s+px", out)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def compute_layout(width, height):
+    """Compute non-overlapping widget rectangles inside safe bar/dock margins."""
+    top = 34 + 10
+    bottom = 56 + 8
+    margin = 12
+    gap = 12
+    usable_w = max(400, width - 2 * margin)
+    usable_h = max(300, height - top - bottom)
+
+    if width >= 1700 and height >= 950:
+        # Full 1080p Mission Control (all 6 widgets spacious)
+        col_l = 520
+        col_r = 436
+        col_c = usable_w - col_l - col_r - 2 * gap
+        row_b = 240
+        row_t = usable_h - row_b - gap
+        sys_h = int(row_t * 0.43)
+        tel_h = row_t - sys_h - gap
+        return {
+            "neuxon-sysinfo":   (margin, top, col_l, sys_h),
+            "neuxon-telemetry": (margin, top + sys_h + gap, col_l, tel_h),
+            "neuxon-net":       (margin, top + row_t + gap, col_l, row_b),
+            "neuxon-btop":      (margin + col_l + gap, top, col_c, row_t),
+            "neuxon-notes":     (margin + col_l + gap + col_c + gap, top, col_r, row_t),
+            "neuxon-matrix":    (margin + col_l + gap, top + row_t + gap, col_c + gap + col_r, row_b),
+        }
+
+    # Compact / 720p / 768p / 800x480 layout: guaranteed in-bounds, zero clipping!
+    col_l = max(240, int(usable_w * 0.34))
+    col_r = max(320, usable_w - col_l - gap)
+    row_t = max(220, int(usable_h * 0.68))
+    row_b = max(110, usable_h - row_t - gap)
+    sys_h = max(110, int(row_t * 0.46))
+    tel_h = max(110, row_t - sys_h - gap)
+    half_b = max(160, (col_r - gap) // 2)
+
+    return {
+        "neuxon-sysinfo":   (margin, top, col_l, sys_h),
+        "neuxon-telemetry": (margin, top + sys_h + gap, col_l, tel_h),
+        "neuxon-net":       (margin, top + row_t + gap, col_l, row_b),
+        "neuxon-btop":      (margin + col_l + gap, top, col_r, row_t),
+        "neuxon-notes":     (margin + col_l + gap, top + row_t + gap, half_b, row_b),
+        "neuxon-matrix":    (margin + col_l + gap + half_b + gap, top + row_t + gap, col_r - half_b - gap, row_b),
+    }
+
+
+def apply_layout(rc_path, width, height):
+    if not os.path.exists(rc_path):
+        return False
+    tree = ET.parse(rc_path)
+    root = tree.getroot()
+    layout = compute_layout(width, height)
+
+    changed = False
+    for rule in root.findall("./windowRules/windowRule"):
+        ident = rule.attrib.get("identifier")
+        if ident in layout:
+            x, y, w, h = layout[ident]
+            for action in rule.findall("action"):
+                name = action.attrib.get("name")
+                if name == "MoveTo":
+                    nx, ny = str(x), str(y)
+                    if action.attrib.get("x") != nx or action.attrib.get("y") != ny:
+                        action.attrib["x"] = nx
+                        action.attrib["y"] = ny
+                        changed = True
+                elif name == "ResizeTo":
+                    nw, nh = str(w), str(h)
+                    if action.attrib.get("width") != nw or action.attrib.get("height") != nh:
+                        action.attrib["width"] = nw
+                        action.attrib["height"] = nh
+                        changed = True
+
+    if changed:
+        tmp_path = rc_path + ".tmp"
+        ET.indent(tree, space="  ")
+        tree.write(tmp_path, encoding="UTF-8", xml_declaration=True)
+        # Re-verify written XML before replacing live rc.xml
+        ET.parse(tmp_path)
+        os.replace(tmp_path, rc_path)
+    return changed
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1].isdigit() and sys.argv[2].isdigit():
+        w, h = int(sys.argv[1]), int(sys.argv[2])
+    else:
+        res = detect_resolution()
+        if not res:
+            print("[neuxon-layout] wlr-randr unavailable; keeping existing layout.")
+            return 0
+        w, h = res
+
+    if apply_layout(RC_PATH, w, h):
+        print(f"[neuxon-layout] Adapted widget layout for {w}x{h} -> reconfiguring labwc.")
+        subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        print(f"[neuxon-layout] Layout already optimal for {w}x{h}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

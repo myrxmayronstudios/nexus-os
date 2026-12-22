@@ -1,35 +1,49 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
-# Target: Raspberry Pi 3B+ (ARM64 Cortex-A53, VideoCore IV vc4-kms-v3d)
-# ============================================================================
-# Features:
-#   --boot-check       : Silent pre-flight self-repair before compositor start
-#   --daemon           : Runtime watchdog supervising Waybar, widgets & locks
-#   --gui / (no args)  : Interactive rich diagnostic screen + Mako notification
-#   --respawn-widgets  : Relaunches all 6 desktop terminal widgets
+# Neuxon OS v5.1 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
+# Modes:
+#   --boot-check      : Silent pre-flight repair before compositor start
+#   --daemon          : Runtime watchdog supervising bars, audio & 6 widgets
+#   --check           : Non-interactive diagnostic report (safe for GUI/pipes)
+#   --respawn-widgets : Clears hidden flag & relaunches all 6 desktop widgets
+#   --hide-widgets    : Sets hidden flag & closes all 6 desktop widgets
+#   --gui             : Interactive diagnostic menu (falls back to --check if non-TTY)
 # ============================================================================
 set -u
 
 LOGFILE="/tmp/neuxon-heal.log"
+MAX_LOG_BYTES=262144
 GOLDEN_DIR="/etc/neuxon/defaults"
 SKEL_DIR="/etc/skel/.config"
-UID_CUR=$(id -u)
-USER_NAME=$(id -un)
+UID_CUR="$(id -u)"
+USER_NAME="$(id -un)"
 USER_HOME="${HOME:-/home/${USER_NAME}}"
+HIDDEN_FLAG="${XDG_RUNTIME_DIR:-/tmp}/neuxon-widgets-hidden"
 
 TIMESTAMP() { date +"%Y-%m-%d %H:%M:%S"; }
 
-log_heal() {
-    echo "[$(TIMESTAMP)] [HEAL] $1" | tee -a "${LOGFILE}"
+rotate_log() {
+    if [ -f "${LOGFILE}" ]; then
+        local sz
+        sz="$(wc -c < "${LOGFILE}" 2>/dev/null || echo 0)"
+        if [ "${sz}" -gt "${MAX_LOG_BYTES}" ]; then
+            tail -n 200 "${LOGFILE}" > "${LOGFILE}.tmp" 2>/dev/null && mv "${LOGFILE}.tmp" "${LOGFILE}" || true
+        fi
+    fi
 }
 
-log_info() {
-    echo "[$(TIMESTAMP)] [INFO] $1" | tee -a "${LOGFILE}"
+log_msg() {
+    local level="$1"
+    shift
+    rotate_log
+    printf '[%s] [%s] %s\n' "$(TIMESTAMP)" "${level}" "$*" >> "${LOGFILE}" 2>/dev/null || true
 }
+
+log_heal() { log_msg "HEAL" "$*"; }
+log_info() { log_msg "INFO" "$*"; }
 
 # ----------------------------------------------------------------------------
-# 1. Directory Structure & Permissions Repair
+# 1. Directories, Permissions & Stale Locks
 # ----------------------------------------------------------------------------
 repair_directories() {
     local run_dir="/run/user/${UID_CUR}"
@@ -44,8 +58,11 @@ repair_directories() {
         "${USER_HOME}/.config/btop"
         "${USER_HOME}/.config/waybar"
         "${USER_HOME}/.config/gtk-3.0"
+        "${USER_HOME}/.config/gtk-4.0"
         "${USER_HOME}/.config/fuzzel"
         "${USER_HOME}/.config/mako"
+        "${USER_HOME}/.config/neuxon"
+        "${USER_HOME}/.config/xdg-desktop-portal"
         "${USER_HOME}/.local/share/neuxon"
         "${USER_HOME}/Pictures/Screenshots"
         "/usr/share/backgrounds"
@@ -55,29 +72,28 @@ repair_directories() {
     for d in "${required_dirs[@]}"; do
         if [ ! -d "$d" ]; then
             mkdir -p "$d" 2>/dev/null || sudo mkdir -p "$d" 2>/dev/null || true
-            log_heal "Created directory: $d"
+            log_heal "Created missing directory: $d"
         fi
     done
 
-    # Ensure permissions on /usr/local/bin/neuxon-* scripts
     for script in /usr/local/bin/neuxon-*; do
         if [ -f "$script" ] && [ ! -x "$script" ]; then
             chmod +x "$script" 2>/dev/null || sudo chmod +x "$script" 2>/dev/null || true
-            log_heal "Set executable permissions on $script"
+            log_heal "Restored executable bit: $script"
         fi
     done
 
-    # Remove stale lock files at boot if owning processes do not exist
-    for lock in /tmp/neuxon-btop.lock /tmp/neuxon-calc.lock; do
-        if [ -f "$lock" ] && ! pgrep -f "app-id=neuxon" >/dev/null 2>&1; then
-            rm -f "$lock" 2>/dev/null || true
-            log_heal "Cleared stale lock file: $lock"
-        fi
-    done
+    # Clean stale widget/float locks only if owning process is gone
+    if ! pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
+        rm -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-btop-widget.lock" /tmp/neuxon-btop.lock 2>/dev/null || true
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-btop-float([[:space:]]|$)' >/dev/null 2>&1; then
+        rm -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-btop-float.lock" /tmp/neuxon-btop-float.lock 2>/dev/null || true
+    fi
 }
 
 # ----------------------------------------------------------------------------
-# 2. XML Syntax Validation & Golden Template Restoration
+# 2. XML Validation & Golden Template Restoration
 # ----------------------------------------------------------------------------
 validate_and_heal_xml() {
     local target="$1"
@@ -88,7 +104,7 @@ validate_and_heal_xml() {
     if [ ! -f "${target}" ]; then
         if [ -f "${golden_file}" ]; then
             cp "${golden_file}" "${target}"
-            log_heal "Restored missing XML from golden defaults: ${target}"
+            log_heal "Restored missing XML from golden template: ${target}"
         elif [ -f "${skel_file}" ]; then
             cp "${skel_file}" "${target}"
             log_heal "Restored missing XML from skel: ${target}"
@@ -98,98 +114,141 @@ validate_and_heal_xml() {
 
     local is_valid=0
     if command -v python3 >/dev/null 2>&1; then
-        python3 -c "import xml.etree.ElementTree as ET; ET.parse('${target}')" >/dev/null 2>&1 && is_valid=1
+        python3 -c "import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])" "${target}" >/dev/null 2>&1 && is_valid=1
     elif command -v xmllint >/dev/null 2>&1; then
         xmllint --noout "${target}" >/dev/null 2>&1 && is_valid=1
     else
         is_valid=1
     fi
 
-    if [ ${is_valid} -eq 0 ]; then
-        log_heal "WARNING: XML corruption detected in ${target}! Restoring..."
+    if [ "${is_valid}" -eq 0 ]; then
+        log_heal "XML corruption detected in ${target}; backing up & restoring golden template."
+        cp "${target}" "${target}.corrupt.$(date +%s)" 2>/dev/null || true
         if [ -f "${golden_file}" ]; then
             cp "${golden_file}" "${target}"
-            log_heal "Reconstructed ${target} from golden template: ${golden_file}"
         elif [ -f "${skel_file}" ]; then
             cp "${skel_file}" "${target}"
-            log_heal "Reconstructed ${target} from skel: ${skel_file}"
         fi
     fi
 }
 
 # ----------------------------------------------------------------------------
-# 3. JSON Syntax Validation & Golden Template Restoration
+# 3. Quote-Aware JSON / JSONC Validation & Golden Template Restoration
 # ----------------------------------------------------------------------------
 validate_and_heal_json() {
     local target="$1"
     local default_name="$2"
     local golden_file="${GOLDEN_DIR}/waybar/${default_name}"
+    local skel_file="${SKEL_DIR}/waybar/${default_name}"
 
     if [ ! -f "${target}" ]; then
         if [ -f "${golden_file}" ]; then
             cp "${golden_file}" "${target}"
-            log_heal "Restored missing JSON config: ${target}"
+            log_heal "Restored missing Waybar config: ${target}"
+        elif [ -f "${skel_file}" ]; then
+            cp "${skel_file}" "${target}"
+            log_heal "Restored missing Waybar config from skel: ${target}"
         fi
         return 0
     fi
 
     local is_valid=0
     if command -v python3 >/dev/null 2>&1; then
-        python3 -c "
-import json, sys, re
-with open('${target}') as f:
-    text = f.read()
-# Strip single line comments for jsonc
-text = re.sub(r'//.*', '', text)
-try:
-    json.loads(text)
-    sys.exit(0)
-except Exception:
-    sys.exit(1)
-" >/dev/null 2>&1 && is_valid=1
+        python3 - "${target}" >/dev/null 2>&1 << 'PYEOF' && is_valid=1
+import json, sys
+
+def strip_jsonc(src):
+    out = []
+    i = 0
+    n = len(src)
+    in_str = False
+    while i < n:
+        ch = src[i]
+        if in_str:
+            out.append(ch)
+            if ch == '\\' and i + 1 < n:
+                out.append(src[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+        else:
+            if ch == '"':
+                in_str = True
+                out.append(ch)
+                i += 1
+            elif ch == '/' and i + 1 < n and src[i + 1] == '/':
+                i += 2
+                while i < n and src[i] != '\n':
+                    i += 1
+            elif ch == '/' and i + 1 < n and src[i + 1] == '*':
+                i += 2
+                while i + 1 < n and not (src[i] == '*' and src[i + 1] == '/'):
+                    i += 1
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+    return ''.join(out)
+
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+    json.loads(strip_jsonc(f.read()))
+PYEOF
     else
         is_valid=1
     fi
 
-    if [ ${is_valid} -eq 0 ]; then
-        log_heal "WARNING: JSON corruption detected in ${target}! Restoring..."
+    if [ "${is_valid}" -eq 0 ]; then
+        log_heal "JSON corruption detected in ${target}; backing up & restoring golden template."
+        cp "${target}" "${target}.corrupt.$(date +%s)" 2>/dev/null || true
         if [ -f "${golden_file}" ]; then
             cp "${golden_file}" "${target}"
-            log_heal "Reconstructed ${target} from golden template: ${golden_file}"
+        elif [ -f "${skel_file}" ]; then
+            cp "${skel_file}" "${target}"
         fi
     fi
 }
 
 # ----------------------------------------------------------------------------
-# 4. Notes Scratchpad & Wallpaper Repair
+# 4. Assets (Notes, Startpage, Wallpaper, Mimeapps)
 # ----------------------------------------------------------------------------
 repair_assets() {
     local notes_file="${USER_HOME}/.local/share/neuxon/notes.txt"
     if [ ! -f "${notes_file}" ]; then
         cat > "${notes_file}" << 'EOF'
-=== NEUXON OS // QUICK SHORTCUTS & SYSTEM CHEAT SHEET ===
-• Win (or Win+Space) : Application Search / Launcher
-• Alt + Tab          : Visual On-Screen Window Switcher
-• Win + D            : Toggle Show Desktop
-• Win + E            : File Manager (PCManFM / Midnight Commander)
-• Win + R            : Quick Command Run
-• Win + L            : Lock Screen (Monochrome Swaylock)
-• Win + Left / Right : Aero Half-Screen Snap (Left / Right)
-• Win + Up / Down    : Maximize / Minimize Window
-• Alt + F4           : Close Active Window
-• Ctrl + Shift + Esc : Task Matrix / System Monitor (btop)
-• Win + 1 .. 4       : Switch Desktop Workspaces 1–4
-• Print / Shift+Print: Full Screen / Area Selection Screenshot
+=== NEUXON OS v5.1 // QUICK SHORTCUTS & NOTES ===
+* Win+Space / Win+S  : Searchable Start Menu (Fuzzel)
+* Alt+Tab            : Visual Window Switcher
+* Win+D              : Toggle Show Desktop
+* Win+E              : File Explorer (PCManFM)
+* Win+N              : Notes & Text Editor
+* Win+I / Win+C      : Settings & Control Center
+* Win+L              : Lock Screen
+* Win+Left / Right   : Snap Window Left / Right
+* Win+Up / Down      : Maximize / Minimize Window
+* Alt+F4 / Win+Q     : Close Active Window
+* Ctrl+Alt+T         : Open Terminal (Foot)
+* Ctrl+Shift+Esc     : System Monitor (btop)
+* Win+1..4           : Switch Workspaces 1-4
+* Print / Win+Shift+S: Full / Area Screenshot
 EOF
-        log_heal "Created fresh persistent notes: ${notes_file}"
+        log_heal "Created persistent notes scratchpad: ${notes_file}"
     fi
 
-    # Ensure wallpaper exists; generate if missing
-    if [ ! -f /usr/share/backgrounds/neuxon-binary.png ]; then
-        if [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
-            /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
-            log_heal "Generated missing binary matrix wallpaper"
-        fi
+    if [ ! -f "${USER_HOME}/.local/share/neuxon/startpage.html" ] && [ -f /usr/local/share/neuxon/startpage.html ]; then
+        cp /usr/local/share/neuxon/startpage.html "${USER_HOME}/.local/share/neuxon/startpage.html"
+        log_heal "Restored browser startpage.html"
+    fi
+
+    if [ ! -f "${USER_HOME}/.config/mimeapps.list" ] && [ -f /etc/xdg/mimeapps.list ]; then
+        cp /etc/xdg/mimeapps.list "${USER_HOME}/.config/mimeapps.list"
+        log_heal "Restored default mimeapps.list"
+    fi
+
+    if [ ! -f /usr/share/backgrounds/neuxon-binary.png ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
+        /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
+        log_heal "Regenerated binary matrix wallpaper"
     fi
 }
 
@@ -197,205 +256,263 @@ EOF
 # 5. Boot Check Routine
 # ----------------------------------------------------------------------------
 boot_check() {
-    log_info "Initiating Neuxon Doctor pre-flight boot verification..."
+    log_info "Running Neuxon Doctor pre-flight boot check..."
     repair_directories
     validate_and_heal_xml "${USER_HOME}/.config/labwc/rc.xml" "rc.xml"
     validate_and_heal_xml "${USER_HOME}/.config/labwc/menu.xml" "menu.xml"
     validate_and_heal_json "${USER_HOME}/.config/waybar/config-top.jsonc" "config-top.jsonc"
     validate_and_heal_json "${USER_HOME}/.config/waybar/config-dock.jsonc" "config-dock.jsonc"
     repair_assets
-    log_info "Pre-flight boot verification complete. All systems healthy."
+    log_info "Pre-flight boot check completed."
 }
 
 # ----------------------------------------------------------------------------
-# 6. Relaunch All 6 Desktop Terminal Widgets
+# 6. Hide / Respawn All 6 Desktop Widgets
 # ----------------------------------------------------------------------------
+hide_widgets() {
+    touch "${HIDDEN_FLAG}"
+    for app in neuxon-sysinfo neuxon-btop neuxon-telemetry neuxon-net neuxon-notes neuxon-matrix; do
+        pkill -f -- "--app-id=${app}([[:space:]]|$)" 2>/dev/null || true
+    done
+    rm -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-btop-widget.lock" /tmp/neuxon-btop.lock 2>/dev/null || true
+    log_info "Desktop widgets hidden (flag set: ${HIDDEN_FLAG})."
+}
+
+spawn_missing_widgets() {
+    [ -f "${HIDDEN_FLAG}" ] && return 0
+
+    if ! pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
+        /usr/local/bin/neuxon-btop-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-btop"
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-sysinfo([[:space:]]|$)' >/dev/null 2>&1; then
+        foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-sysinfo"
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-telemetry([[:space:]]|$)' >/dev/null 2>&1; then
+        foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-telemetry"
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-net([[:space:]]|$)' >/dev/null 2>&1; then
+        foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-net"
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-notes([[:space:]]|$)' >/dev/null 2>&1; then
+        foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-notes"
+    fi
+    if ! pgrep -f -- '--app-id=neuxon-matrix([[:space:]]|$)' >/dev/null 2>&1; then
+        foot --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget >/dev/null 2>&1 &
+        log_heal "Supervised relaunch: neuxon-matrix"
+    fi
+}
+
 respawn_widgets() {
-    log_info "Respawning all 6 Neuxon desktop widgets..."
-    pkill -f "app-id=neuxon-sysinfo" 2>/dev/null || true
-    pkill -f "app-id=neuxon-btop" 2>/dev/null || true
-    pkill -f "app-id=neuxon-telemetry" 2>/dev/null || true
-    pkill -f "app-id=neuxon-net" 2>/dev/null || true
-    pkill -f "app-id=neuxon-notes" 2>/dev/null || true
-    pkill -f "app-id=neuxon-matrix" 2>/dev/null || true
-    rm -f /tmp/neuxon-btop.lock 2>/dev/null || true
-
-    sleep 0.2
-    foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
-    sleep 0.1
-    foot --app-id=neuxon-btop --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" --window-size-chars=98x30 -e /usr/local/bin/neuxon-btop-widget &
-    sleep 0.1
-    foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget &
-    sleep 0.1
-    foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
-    sleep 0.1
-    foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget &
-    sleep 0.1
-    foot --app-id=neuxon-matrix --title="[ 06 // KERNEL DMESG & RING IPC STREAM ]" -e /usr/local/bin/neuxon-matrix-widget &
-    log_info "Desktop widgets successfully respawned."
+    rm -f "${HIDDEN_FLAG}"
+    for app in neuxon-sysinfo neuxon-btop neuxon-telemetry neuxon-net neuxon-notes neuxon-matrix; do
+        pkill -f -- "--app-id=${app}([[:space:]]|$)" 2>/dev/null || true
+    done
+    rm -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-btop-widget.lock" /tmp/neuxon-btop.lock 2>/dev/null || true
+    sleep 0.3
+    if [ -x /usr/local/bin/neuxon-layout ]; then
+        /usr/local/bin/neuxon-layout >/dev/null 2>&1 || true
+    fi
+    spawn_missing_widgets
+    log_info "Respawned all 6 desktop widgets."
 }
 
 # ----------------------------------------------------------------------------
-# 7. Daemon Mode: Watchdog Supervisor
+# 7. Daemon Watchdog (Single-Instance via flock)
 # ----------------------------------------------------------------------------
 daemon_mode() {
-    log_info "NeuxonDoctor background watchdog active (5s inspection loop)..."
+    local lock="${XDG_RUNTIME_DIR:-/tmp}/neuxon-doctor-daemon.lock"
+    exec 9>"${lock}"
+    if ! flock -n 9; then
+        exit 0
+    fi
+    log_info "NeuxonDoctor watchdog daemon active (5s interval)."
+
     while true; do
         sleep 5
-
-        # Only supervise widgets if labwc is active
         if ! pgrep -x labwc >/dev/null 2>&1; then
-            continue
+            # Session ended cleanly
+            exit 0
         fi
 
-        # Supervise Waybar Top Taskbar
-        if ! pgrep -f "config-top.jsonc" >/dev/null 2>&1; then
-            if [ -f "${USER_HOME}/.config/waybar/config-top.jsonc" ]; then
-                waybar -c "${USER_HOME}/.config/waybar/config-top.jsonc" -s "${USER_HOME}/.config/waybar/style.css" > /tmp/waybar-top.log 2>&1 &
-                log_heal "Supervised relaunch of Waybar Top Taskbar"
-            fi
-        fi
+        local waybar_style="${USER_HOME}/.config/waybar/style.css"
+        [ -f "${waybar_style}" ] || waybar_style="/etc/xdg/waybar/style.css"
 
-        # Supervise Waybar Floating Dock
-        if ! pgrep -f "config-dock.jsonc" >/dev/null 2>&1; then
-            if [ -f "${USER_HOME}/.config/waybar/config-dock.jsonc" ]; then
-                waybar -c "${USER_HOME}/.config/waybar/config-dock.jsonc" -s "${USER_HOME}/.config/waybar/style.css" > /tmp/waybar-dock.log 2>&1 &
-                log_heal "Supervised relaunch of Waybar Bottom Dock"
-            fi
+        if [ -f "${USER_HOME}/.config/waybar/config-top.jsonc" ] && ! pgrep -f -- 'waybar.*config-top\.jsonc' >/dev/null 2>&1; then
+            waybar -c "${USER_HOME}/.config/waybar/config-top.jsonc" -s "${waybar_style}" >/tmp/waybar-top.log 2>&1 &
+            log_heal "Supervised relaunch: Waybar top bar"
         fi
-
-        # Supervise Mako
-        if ! pgrep -x mako >/dev/null 2>&1; then
-            mako > /tmp/mako.log 2>&1 &
-            log_heal "Supervised relaunch of Mako notifications"
+        if [ -f "${USER_HOME}/.config/waybar/config-dock.jsonc" ] && ! pgrep -f -- 'waybar.*config-dock\.jsonc' >/dev/null 2>&1; then
+            waybar -c "${USER_HOME}/.config/waybar/config-dock.jsonc" -s "${waybar_style}" >/tmp/waybar-dock.log 2>&1 &
+            log_heal "Supervised relaunch: Waybar bottom dock"
         fi
-
-        # Supervise Live Embedded btop Desktop Widget (app-id: neuxon-btop)
-        if ! pgrep -f "app-id=neuxon-btop" >/dev/null 2>&1; then
-            rm -f /tmp/neuxon-btop.lock 2>/dev/null || true
-            foot --app-id=neuxon-btop --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" --window-size-chars=98x30 -e /usr/local/bin/neuxon-btop-widget >/dev/null 2>&1 &
-            log_heal "Supervised relaunch of neuxon-btop widget"
+        if command -v mako >/dev/null 2>&1 && ! pgrep -x mako >/dev/null 2>&1; then
+            mako >/tmp/mako.log 2>&1 &
+            log_heal "Supervised relaunch: mako"
         fi
-
-        # Supervise Sysinfo Widget
-        if ! pgrep -f "neuxon-sysinfo-widget" >/dev/null 2>&1; then
-            foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget >/dev/null 2>&1 &
-            log_heal "Supervised relaunch of neuxon-sysinfo widget"
-        fi
-
-        # Supervise Telemetry Widget
-        if ! pgrep -f "neuxon-telemetry-widget" >/dev/null 2>&1; then
-            foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget >/dev/null 2>&1 &
-            log_heal "Supervised relaunch of neuxon-telemetry widget"
-        fi
+        spawn_missing_widgets
     done
 }
 
 # ----------------------------------------------------------------------------
-# 8. Interactive Diagnostic Screen
+# 8. Non-Interactive Diagnostic Report (--check)
 # ----------------------------------------------------------------------------
-interactive_screen() {
-    clear
-    cat << 'EOF'
-╔══════════════════════════════════════════════════════════════════════════╗
-║                    NEUXON OS // HEALTH & DIAGNOSTICS                     ║
-║              Self-Healing Operating System Verification Matrix           ║
-╚══════════════════════════════════════════════════════════════════════════╝
-EOF
+print_report() {
+    echo "========================================================================"
+    echo "  NEUXON OS v5.1 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
+    echo "========================================================================"
 
-    echo -n "  • Labwc Compositor & Wayland Socket : "
+    check_line() {
+        local label="$1" status="$2" detail="$3"
+        printf "  %-32s [ %-6s ] %s\n" "${label}" "${status}" "${detail}"
+    }
+
     if pgrep -x labwc >/dev/null 2>&1; then
-        echo -e "\e[32m[ PASS / ACTIVE ]\e[0m"
+        check_line "Labwc Wayland Compositor" "OK" "running"
     else
-        echo -e "\e[33m[ INACTIVE / STANDBY ]\e[0m"
+        check_line "Labwc Wayland Compositor" "INFO" "not running"
     fi
 
-    echo -n "  • Waybar Top Taskbar & Bottom Dock  : "
-    if pgrep -x waybar >/dev/null 2>&1; then
-        echo -e "\e[32m[ PASS / RENDERING ]\e[0m"
+    if pgrep -f -- 'waybar.*config-top\.jsonc' >/dev/null 2>&1; then
+        check_line "Waybar Top Taskbar" "OK" "running"
     else
-        echo -e "\e[31m[ NOT RUNNING ]\e[0m"
+        check_line "Waybar Top Taskbar" "WARN" "not running"
     fi
 
-    echo -n "  • Embedded Desktop btop Widget      : "
-    if pgrep -f "app-id=neuxon-btop" >/dev/null 2>&1; then
-        echo -e "\e[32m[ PASS / EMBEDDED ]\e[0m"
+    if pgrep -f -- 'waybar.*config-dock\.jsonc' >/dev/null 2>&1; then
+        check_line "Waybar Floating Dock" "OK" "running"
     else
-        echo -e "\e[33m[ INACTIVE ]\e[0m"
+        check_line "Waybar Floating Dock" "WARN" "not running"
     fi
 
-    echo -n "  • VideoCore IV GPU Acceleration     : "
+    if [ -f "${HIDDEN_FLAG}" ]; then
+        check_line "Desktop Widgets" "INFO" "hidden by user"
+    elif pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
+        check_line "Embedded btop Widget" "OK" "running"
+    else
+        check_line "Embedded btop Widget" "WARN" "not running"
+    fi
+
     if [ -e /dev/dri/card0 ] || [ -e /dev/dri/renderD128 ]; then
-        echo -e "\e[32m[ PASS / vc4-kms-v3d ]\e[0m"
+        check_line "GPU DRM/KMS (vc4-kms-v3d)" "OK" "active"
     else
-        echo -e "\e[33m[ CPU RENDERER ]\e[0m"
+        check_line "GPU DRM/KMS (vc4-kms-v3d)" "WARN" "fallback renderer"
     fi
 
-    echo -n "  • ZRAM Memory Compression (zstd)    : "
     if grep -q "zram" /proc/swaps 2>/dev/null; then
-        echo -e "\e[32m[ PASS / ACTIVE ]\e[0m"
+        local zsize
+        zsize="$(awk '/zram/ {printf "%d MB", $3/1024; exit}' /proc/swaps 2>/dev/null || echo "active")"
+        check_line "ZRAM Compressed Swap" "OK" "${zsize}"
     else
-        echo -e "\e[33m[ STANDARD SWAP ]\e[0m"
+        check_line "ZRAM Compressed Swap" "WARN" "not active"
     fi
 
-    echo -n "  • PipeWire Audio Engine             : "
     if pgrep -x pipewire >/dev/null 2>&1; then
-        echo -e "\e[32m[ PASS / RUNNING ]\e[0m"
+        check_line "PipeWire Audio Server" "OK" "running"
     else
-        echo -e "\e[37m[ ALSA FALLBACK ]\e[0m"
+        check_line "PipeWire Audio Server" "WARN" "not running"
     fi
 
-    echo -n "  • XML & Configuration Syntax        : "
-    local xml_ok=1
-    python3 -c "import xml.etree.ElementTree as ET; ET.parse('${USER_HOME}/.config/labwc/rc.xml')" >/dev/null 2>&1 || xml_ok=0
-    if [ $xml_ok -eq 1 ]; then
-        echo -e "\e[32m[ PASS / 100% VALID ]\e[0m"
+    if command -v timedatectl >/dev/null 2>&1 && timedatectl status 2>/dev/null | grep -qi "System clock synchronized: yes"; then
+        check_line "NTP Clock Sync" "OK" "synchronized"
     else
-        echo -e "\e[31m[ CORRUPTED / REPAIRING ]\e[0m"
-        boot_check
+        check_line "NTP Clock Sync" "WARN" "not synced (check network)"
     fi
 
-    echo ""
-    echo "────────────────────────────────────────────────────────────────────────────"
-    echo "  [1] Re-run Boot Pre-flight Check & Repair All Files"
-    echo "  [2] Respawn All 6 Desktop Widgets"
-    echo "  [3] Regenerate Binary Matrix Wallpaper"
-    echo "  [4] Exit Diagnostics"
-    echo "────────────────────────────────────────────────────────────────────────────"
+    local ram_free disk_free
+    ram_free="$(awk '/MemAvailable:/ {printf "%d MB", $2/1024}' /proc/meminfo 2>/dev/null || echo "?")"
+    disk_free="$(df -h / 2>/dev/null | awk 'NR==2 {print $4 " free (" $5 " used)"}' || echo "?")"
+    check_line "Available Memory" "INFO" "${ram_free}"
+    check_line "Root Filesystem (/)" "INFO" "${disk_free}"
 
-    # Notification toast
-    if command -v notify-send >/dev/null 2>&1; then
-        notify-send "Neuxon Doctor" "Diagnostic check completed. All subsystems verified." 2>/dev/null || true
+    if command -v python3 >/dev/null 2>&1 && python3 -c "import xml.etree.ElementTree as ET; ET.parse('${USER_HOME}/.config/labwc/rc.xml')" >/dev/null 2>&1; then
+        check_line "Labwc rc.xml Syntax" "OK" "valid XML"
+    else
+        check_line "Labwc rc.xml Syntax" "ERR" "invalid XML"
     fi
 
-    read -rp "Select option [1-4]: " choice
-    case "${choice}" in
-        1)
-            boot_check
-            echo "Done. Press Enter to continue."
-            read -r _
-            interactive_screen
-            ;;
-        2)
-            respawn_widgets
-            echo "Widgets respawned. Press Enter to continue."
-            read -r _
-            interactive_screen
-            ;;
-        3)
-            /usr/local/bin/neuxon-gen-wallpaper
-            echo "Wallpaper regenerated. Press Enter to continue."
-            read -r _
-            interactive_screen
-            ;;
-        *)
-            exit 0
-            ;;
-    esac
+    if [ -f "${USER_HOME}/.config/waybar/config-top.jsonc" ] && [ -f "${USER_HOME}/.config/waybar/config-dock.jsonc" ]; then
+        check_line "Waybar Config Files" "OK" "present"
+    else
+        check_line "Waybar Config Files" "ERR" "missing"
+    fi
+
+    if [ -x /usr/local/bin/neuxon-calc ] && [ -x /usr/local/bin/neuxon-notes ] && [ -x /usr/local/bin/neuxon-settings ]; then
+        check_line "Core App Suite" "OK" "executable"
+    else
+        check_line "Core App Suite" "WARN" "missing executable bit"
+    fi
+
+    echo "------------------------------------------------------------------------"
+    echo "  Recent Heal Log (${LOGFILE}):"
+    if [ -f "${LOGFILE}" ]; then
+        tail -n 6 "${LOGFILE}" | sed 's/^/    /'
+    else
+        echo "    (no events recorded yet)"
+    fi
+    echo "========================================================================"
 }
 
 # ----------------------------------------------------------------------------
-# Main Dispatcher
+# 9. Interactive Menu (TTY only)
+# ----------------------------------------------------------------------------
+interactive_screen() {
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+        print_report
+        return 0
+    fi
+
+    while true; do
+        clear
+        print_report
+        echo "  [1] Run Full Pre-Flight Check & Repair Configs"
+        echo "  [2] Respawn & Re-Align All 6 Desktop Widgets"
+        echo "  [3] Hide Desktop Widgets"
+        echo "  [4] Regenerate Binary Matrix Wallpaper"
+        echo "  [5] Restart Waybar Top Taskbar & Floating Dock"
+        echo "  [Q] Exit Diagnostics"
+        echo ""
+        read -r -p "Select option: " choice || break
+        case "${choice}" in
+            1)
+                boot_check
+                command -v notify-send >/dev/null 2>&1 && notify-send "Neuxon Doctor" "Pre-flight check & config repair complete." 2>/dev/null || true
+                read -r -p "Done. Press Enter to continue..." _ || break
+                ;;
+            2)
+                respawn_widgets
+                read -r -p "Widgets respawned. Press Enter to continue..." _ || break
+                ;;
+            3)
+                hide_widgets
+                read -r -p "Widgets hidden. Press Enter to continue..." _ || break
+                ;;
+            4)
+                /usr/local/bin/neuxon-gen-wallpaper
+                pkill -x swaybg 2>/dev/null || true
+                swaybg -i /usr/share/backgrounds/neuxon-binary.png -m fill >/dev/null 2>&1 &
+                read -r -p "Wallpaper regenerated. Press Enter to continue..." _ || break
+                ;;
+            5)
+                pkill -x waybar 2>/dev/null || true
+                sleep 0.3
+                waybar -c "${USER_HOME}/.config/waybar/config-top.jsonc" -s "${USER_HOME}/.config/waybar/style.css" >/tmp/waybar-top.log 2>&1 &
+                waybar -c "${USER_HOME}/.config/waybar/config-dock.jsonc" -s "${USER_HOME}/.config/waybar/style.css" >/tmp/waybar-dock.log 2>&1 &
+                read -r -p "Waybar restarted. Press Enter to continue..." _ || break
+                ;;
+            q|Q|"")
+                break
+                ;;
+        esac
+    done
+}
+
+# ----------------------------------------------------------------------------
+# Dispatcher
 # ----------------------------------------------------------------------------
 case "${1:-}" in
     --boot-check)
@@ -404,14 +521,20 @@ case "${1:-}" in
     --daemon)
         daemon_mode
         ;;
+    --check|--report)
+        print_report
+        ;;
     --respawn-widgets)
         respawn_widgets
+        ;;
+    --hide-widgets)
+        hide_widgets
         ;;
     --gui|"")
         interactive_screen
         ;;
     *)
-        echo "Usage: neuxon-doctor [--boot-check | --daemon | --respawn-widgets | --gui]"
+        echo "Usage: neuxon-doctor [--boot-check | --daemon | --check | --respawn-widgets | --hide-widgets | --gui]"
         exit 1
         ;;
 esac

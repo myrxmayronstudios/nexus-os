@@ -1,8 +1,6 @@
-# ============================================================================
-# Neuxon OS - Stealth Monochrome Glass Swaylock Configuration
-# ============================================================================
-color=050505
-font=JetBrains Mono Nerd Font
+# Neuxon OS v5.1 - Stealth Obsidian Swaylock Configuration
+color=050608
+font=JetBrains Mono
 font-size=16
 
 # Indicator styling
@@ -10,35 +8,35 @@ indicator
 indicator-radius=80
 indicator-thickness=6
 
-# Ring colors (Monochrome Hairlines)
-ring-color=2A2A2A
-ring-clear-color=7A7A7A
-ring-caps-lock-color=FFFFFF
-ring-ver-color=FFFFFF
-ring-wrong-color=7A7A7A
+# Ring colors
+ring-color=1e222b
+ring-clear-color=94a3b8
+ring-caps-lock-color=fcd34d
+ring-ver-color=cbd5e1
+ring-wrong-color=f87171
 
 # Inside colors (Frosted Obsidian)
-inside-color=0E0E0EDB
-inside-clear-color=141414DB
-inside-caps-lock-color=141414DB
-inside-ver-color=0E0E0EDB
-inside-wrong-color=2A2A2ADB
+inside-color=0a0d12e0
+inside-clear-color=12161ee0
+inside-caps-lock-color=12161ee0
+inside-ver-color=0a0d12e0
+inside-wrong-color=2a1215e0
 
 # Line colors
-line-color=050505
-line-clear-color=050505
-line-caps-lock-color=050505
-line-ver-color=050505
-line-wrong-color=050505
+line-color=050608
+line-clear-color=050608
+line-caps-lock-color=050608
+line-ver-color=050608
+line-wrong-color=050608
 
 # Text & key colors
-key-hl-color=FFFFFF
-bs-hl-color=7A7A7A
-text-color=F5F5F5
-text-clear-color=F5F5F5
-text-caps-lock-color=FFFFFF
-text-ver-color=FFFFFF
-text-wrong-color=7A7A7A
+key-hl-color=ffffff
+bs-hl-color=94a3b8
+text-color=f1f5f9
+text-clear-color=f1f5f9
+text-caps-lock-color=fcd34d
+text-ver-color=ffffff
+text-wrong-color=f87171
 
 # Behavior
 daemonize

@@ -109,13 +109,31 @@ apt-get install -y --no-install-recommends \
     console-setup \
     iproute2 \
     iputils-ping \
+    bind9-dnsutils \
+    openssh-client \
+    git \
+    rsync \
     wpasupplicant \
+    wireless-regdb \
+    iw \
     rfkill \
     network-manager \
+    systemd-timesyncd \
+    tzdata \
     fdisk \
+    parted \
+    cloud-guest-utils \
     dosfstools \
     e2fsprogs \
+    exfatprogs \
+    ntfs-3g \
+    zip \
+    unzip \
+    p7zip-full \
+    usbutils \
+    python3 \
     initramfs-tools \
+    keyboard-configuration \
     apt-utils \
     bash-completion \
     htop \
@@ -135,6 +153,10 @@ echo "[STAGE-01] Essential packages installed"
 echo "[STAGE-01] Locking core raspberry pi kernel and firmware packages ..."
 apt-mark hold linux-image-rpi-v8 raspi-firmware firmware-brcm80211
 echo "[STAGE-01] Core packages locked"
+
+# Install Raspberry Pi hardware tools (vcgencmd) — raspi-utils on Bookworm
+apt-get install -y --no-install-recommends raspi-utils 2>/dev/null || \
+apt-get install -y --no-install-recommends libraspberrypi-bin 2>/dev/null || true
 
 # --------------------------------------------------------------------------
 # ZRAM setup
@@ -172,6 +194,21 @@ if [ -f /tmp/neuxon-config/system/sysctl-neuxon.conf ]; then
 else
     echo "[STAGE-01] WARNING: /tmp/neuxon-config/system/sysctl-neuxon.conf not found"
 fi
+
+# Tmpfiles for tmpfs /var/log subdirectories
+if [ -f /tmp/neuxon-config/system/tmpfiles-neuxon.conf ]; then
+    cp /tmp/neuxon-config/system/tmpfiles-neuxon.conf /etc/tmpfiles.d/neuxon.conf
+fi
+
+# NTP timesyncd config (essential on RPi3B+ with no hardware RTC!)
+if [ -f /tmp/neuxon-config/system/timesyncd-neuxon.conf ]; then
+    mkdir -p /etc/systemd/timesyncd.conf.d
+    cp /tmp/neuxon-config/system/timesyncd-neuxon.conf /etc/systemd/timesyncd.conf.d/neuxon.conf
+fi
+
+# Default cool-idle CPU governor preference
+mkdir -p /etc/neuxon
+echo "ondemand" > /etc/neuxon/cpu-governor
 
 # Boot configuration & /boot vs /boot/firmware compatibility
 mkdir -p /boot/firmware
@@ -217,13 +254,16 @@ echo "[STAGE-01] /etc/fstab generated"
 echo "[STAGE-01] Enabling systemd services ..."
 
 systemctl enable NetworkManager.service 2>/dev/null || true
+systemctl enable systemd-timesyncd.service 2>/dev/null || true
 systemctl enable ssh.service 2>/dev/null || true
 systemctl enable neuxon-zram.service 2>/dev/null || true
 
-# Enable CPU performance governor service
+# Enable CPU cool-idle governor service (fixes nested-if bug!)
 if [ -f /tmp/neuxon-config/system/neuxon-performance.service ]; then
     cp /tmp/neuxon-config/system/neuxon-performance.service /etc/systemd/system/neuxon-performance.service
     systemctl enable neuxon-performance.service 2>/dev/null || true
+    echo "[STAGE-01] Enabled neuxon-performance.service"
+fi
 
 # Install and enable first-boot root partition expansion
 if [ -f /tmp/neuxon-config/system/neuxon-expand-root.sh ]; then
@@ -234,8 +274,6 @@ if [ -f /tmp/neuxon-config/system/neuxon-expand-root.service ]; then
     cp /tmp/neuxon-config/system/neuxon-expand-root.service /etc/systemd/system/neuxon-expand-root.service
     systemctl enable neuxon-expand-root.service 2>/dev/null || true
     echo "[STAGE-01] Enabled neuxon-expand-root.service"
-fi
-    echo "[STAGE-01] Enabled neuxon-performance.service"
 fi
 
 echo "[STAGE-01] Required services enabled"
@@ -321,6 +359,8 @@ i2c-dev
 spi-bcm2835
 # Sound
 snd-bcm2835
+# TCP BBR congestion control
+tcp_bbr
 EOF
 
 echo "[STAGE-01] Kernel modules configured"

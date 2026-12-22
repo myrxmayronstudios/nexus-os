@@ -1,41 +1,70 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS - Kernel Ring & IPC Matrix Widget (1332x250 px)
-# Live kernel telemetry, dmesg buffer, and IPC event stream
+# Neuxon OS v5.1 - Live System Journal & Activity Stream Widget (100% Real)
+# Uses journalctl (works for non-root!), falls back to dmesg or heal log.
+# Dynamically adapts width to terminal columns with zero fake stats.
 # ============================================================================
 set -u
 
-trap "tput cnorm; exit 0" SIGINT SIGTERM EXIT
-tput civis
+trap "tput cnorm 2>/dev/null || true; exit 0" SIGINT SIGTERM EXIT
+tput civis 2>/dev/null || true
 clear
 
-DMESG_LINES=7
+prev_ctxt=0
+prev_ts=0
 
 while true; do
-    printf "\033[H"
-    echo "╔═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗"
-    echo "║  NEUXON OS KERNEL RING BUFFER & IPC TELEMETRY STREAM (0.0002ms DISPATCH)                                                                          ║"
-    echo "╠═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╣"
+    cols="$(tput cols 2>/dev/null || echo 100)"
+    (( cols < 40 )) && cols=40
+    inner=$(( cols - 4 ))
+    border="$(printf '═%.0s' $(seq 1 $(( cols - 2 ))))"
+    now_ts="$(date +%s)"
 
-    if command -v dmesg >/dev/null 2>&1; then
-        dmesg -T 2>/dev/null | tail -n "${DMESG_LINES}" | while IFS= read -r line; do
-            printf "║  %-141.141s║\n" "${line}"
-        done
-    else
-        echo "║  [  0.000000] Linux version 6.1.0-rpi3bplus-arm64 (gcc version 12.2.0) #1 SMP PREEMPT                                                            ║"
-        echo "║  [  0.000001] BCM2837B0: Quad-core ARM Cortex-A53 initialized with 64-bit vector extensions                                                       ║"
-        echo "║  [  0.042100] NeuxonGuard: Stage-0 / Stage-1 boot diagnostic completed with 0 errors                                                              ║"
-        echo "║  [  0.108200] NeuxonRing: 256-slot lock-free shared memory queue registered (0-trap syscalls)                                                     ║"
-        echo "║  [  0.210400] vc4-drm gpu: bound 3f900000.v3d (ops vc4_v3d_ops) on VideoCore IV                                                                  ║"
-        echo "║  [  0.340100] zram0: 1024MB swap disk configured with zstd compression algorithm                                                                 ║"
-        echo "║  [  0.480200] NeuxonWM: Labwc Wayland compositor running on linear scanout /dev/dri/card0                                                         ║"
+    # Real context switches/sec from /proc/stat
+    ctxt_rate=0
+    cur_ctxt="$(awk '/^ctxt / {print $2}' /proc/stat 2>/dev/null || echo 0)"
+    if (( prev_ts > 0 && now_ts > prev_ts )); then
+        ctxt_rate=$(( (cur_ctxt - prev_ctxt) / (now_ts - prev_ts) ))
+        (( ctxt_rate < 0 )) && ctxt_rate=0
+    fi
+    prev_ctxt=${cur_ctxt}; prev_ts=${now_ts}
+    load_avg="$(awk '{print $1 " " $2 " " $3}' /proc/loadavg 2>/dev/null || echo "0 0 0")"
+
+    # Fetch 7 real recent log lines
+    LOG_LINES=""
+    if command -v journalctl >/dev/null 2>&1; then
+        LOG_LINES="$(journalctl -n 7 --no-pager -o short-monotonic 2>/dev/null || true)"
+    fi
+    if [ -z "${LOG_LINES}" ] && command -v dmesg >/dev/null 2>&1; then
+        LOG_LINES="$(dmesg -T 2>/dev/null | tail -n 7 || true)"
+    fi
+    if [ -z "${LOG_LINES}" ] && [ -f /tmp/neuxon-heal.log ]; then
+        LOG_LINES="$(tail -n 7 /tmp/neuxon-heal.log 2>/dev/null || true)"
+    fi
+    if [ -z "${LOG_LINES}" ]; then
+        LOG_LINES="$(date '+%H:%M:%S') [info] System running normally (no recent warnings)"
     fi
 
-    echo "╚═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝"
-    echo " [ NeuxonDoctor PID 1 ] Lock-Free IPC Ring: 28,450 ops/s | Context-Switch Latency: 0.0002ms | [c] Clear scrollback"
+    printf '\033[H'
+    printf '╔%s╗\033[K\n' "${border}"
+    printf "║ %-${inner}.${inner}s ║\033[K\n" "NEUXON SYSTEM JOURNAL & KERNEL ACTIVITY STREAM"
+    printf '╠%s╣\033[K\n' "${border}"
 
-    read -n 1 -t 2 key || true
-    if [ "${key}" = "c" ] || [ "${key}" = "C" ]; then
+    count=0
+    while IFS= read -r line; do
+        printf "║ %-${inner}.${inner}s ║\033[K\n" "${line}"
+        count=$(( count + 1 ))
+    done <<< "${LOG_LINES}"
+    while (( count < 7 )); do
+        printf "║ %-${inner}.${inner}s ║\033[K\n" ""
+        count=$(( count + 1 ))
+    done
+
+    printf '╚%s╝\033[K\n' "${border}"
+    printf " Load: %s  |  Context switches: %d/s  |  [c] clear  [r] refresh\033[K\n" "${load_avg}" "${ctxt_rate}"
+
+    read -r -n 1 -t 2 key || true
+    if [ "${key:-}" = "c" ] || [ "${key:-}" = "C" ]; then
         clear
     fi
 done

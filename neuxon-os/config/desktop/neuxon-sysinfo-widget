@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Sysinfo & Windows Shortcuts Desktop Widget (520x240 px)
+# Neuxon OS v5.1 - Live Sysinfo & Shortcut Cheat Sheet Desktop Widget
 # ============================================================================
 set -u
 
-clear
-cat << 'EOF'
-┌────────────────────────────────────────────────────────┐
-│  NEUXON OS v5.0 // RPi3B+ ARM64 OBSIDIAN ENVIRONMENT   │
-├────────────────────────────────────────────────────────┤
-│  ARCH: Cortex-A53 x4 @ 1.4GHz · VideoCore IV VC4 DRM   │
-│  MEM : 1GB LPDDR2 + zstd ZRAM · Labwc Wayland Glass    │
-├────────────────────────────────────────────────────────┤
-│  WINDOWS QUICK SHORTCUTS & DESKTOP NAVIGATION:         │
-│  • [ ❖ Win / Space ] Start Menu   • [ Alt+Tab ] Switch │
-│  • [ ❖ Win + E ] File Explorer    • [ Alt+F4 ] Close   │
-│  • [ ❖ Win + 🠜/🠞 ] Half Snap       • [ Win+D ] Desktop  │
-│  • [ Ctrl+Shift+Esc ] Task Matrix • [ Win+L ] Lock OS  │
-└────────────────────────────────────────────────────────┘
- Ready. Type any command below or press Win for Start:
-EOF
+OS_NAME="Neuxon OS v5.1 (Obsidian)"
+if [ -f /etc/os-release ]; then
+    OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-Neuxon OS v5.1}")"
+fi
+KERNEL="$(uname -r)"
+ARCH="$(uname -m)"
+RAM_MB="$(awk '/MemTotal:/ {printf "%d MB", $2/1024}' /proc/meminfo 2>/dev/null || echo "1024 MB")"
+CPU_CORES="$(nproc 2>/dev/null || echo 4)"
 
-export PS1="\[\033[1;37m\]neuxon@rpi3b+\[\033[0;37m\]:\[\033[1;34m\]~\[\033[0;37m\]$ "
+clear
+printf '┌────────────────────────────────────────────────────────┐\n'
+printf '│  %-52.52s  │\n' "${OS_NAME}"
+printf '├────────────────────────────────────────────────────────┤\n'
+printf '│  %-52.52s  │\n' "Kernel: ${KERNEL} (${ARCH})"
+printf '│  %-52.52s  │\n' "CPU: ${CPU_CORES}x cores  |  RAM: ${RAM_MB} + ZRAM"
+printf '├────────────────────────────────────────────────────────┤\n'
+printf '│  SHORTCUTS:                                            │\n'
+printf '│  * Win+Space : Start Menu   * Alt+Tab    : Switch Win  │\n'
+printf '│  * Win+E     : Files        * Alt+F4     : Close Win   │\n'
+printf '│  * Win+← / → : Half Snap    * Win+Up/Dn  : Max / Min   │\n'
+printf '│  * Win+I     : Settings     * Win+L      : Lock Screen │\n'
+printf '│  * Ctrl+Shift+Esc : Monitor * Win+Shift+S: Area Snip   │\n'
+printf '└────────────────────────────────────────────────────────┘\n'
+printf ' Ready. Type commands below or press Win+Space for Start:\n'
+
+export PS1='\[\033[1;37m\]\u@\h\[\033[0m\]:\[\033[1;34m\]\w\[\033[0m\]\$ '
 exec bash --login

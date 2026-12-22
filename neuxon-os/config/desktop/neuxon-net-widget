@@ -1,53 +1,114 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS - Chrono & Network Matrix Widget (520x250 px)
-# Large digital clock, IP interfaces, latency, and socket monitor
+# Neuxon OS v5.1 - Chrono & Network Telemetry Widget (100% Real Data)
+# Reads real IPs, RX/TX delta rates, Wi-Fi signal/SSID, gateway, DNS,
+# socket counts, and non-blocking async ping latency.
 # ============================================================================
 set -u
 
-trap "tput cnorm; exit 0" SIGINT SIGTERM EXIT
-tput civis
+PING_CACHE="${XDG_RUNTIME_DIR:-/tmp}/neuxon-ping.cache"
+trap "tput cnorm 2>/dev/null || true; exit 0" SIGINT SIGTERM EXIT
+tput civis 2>/dev/null || true
 clear
 
+read_bytes() {
+    local f="/sys/class/net/${1}/statistics/${2}_bytes"
+    if [ -r "$f" ]; then cat "$f" 2>/dev/null || echo 0; else echo 0; fi
+}
+
+fmt_rate() {
+    local bps="${1:-0}"
+    if (( bps >= 1048576 )); then
+        awk -v b="${bps}" 'BEGIN {printf "%.1f MB/s", b/1048576}'
+    else
+        awk -v b="${bps}" 'BEGIN {printf "%.0f KB/s", b/1024}'
+    fi
+}
+
+prev_rx=0; prev_tx=0; prev_ts=0
+ping_tick=0
+
 while true; do
-    DATE_STR=$(date +"%A, %d %B %Y")
-    TIME_STR=$(date +"%H:%M:%S UTC")
-    UPTIME_STR=$(uptime -p 2>/dev/null || uptime | awk -F'( |,|:)+' '{print $6,"hrs",$7,"min"}')
+    now_ts="$(date +%s)"
+    TIME_STR="$(date +'%H:%M:%S %Z')"
+    DATE_STR="$(date +'%A, %d %B %Y')"
+    UPTIME_STR="$(uptime -p 2>/dev/null || echo 'up')"
 
-    # Interfaces
-    ETH0_IP="10.0.2.15"
+    # Real IPs
+    ETH_IP="DOWN"; WLAN_IP="DOWN"
     if command -v ip >/dev/null 2>&1; then
-        E_IP=$(ip -4 addr show eth0 2>/dev/null | grep -oP '(?<=inet\s)\d+(\.\d+){3}' || true)
-        [ -n "${E_IP}" ] && ETH0_IP="${E_IP}"
+        e="$(ip -4 -o addr show dev eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+        [ -n "${e}" ] && ETH_IP="${e}"
+        w="$(ip -4 -o addr show dev wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+        [ -n "${w}" ] && WLAN_IP="${w}"
     fi
 
-    WLAN0_IP="192.168.1.142"
-    if command -v ip >/dev/null 2>&1; then
-        W_IP=$(ip -4 addr show wlan0 2>/dev/null | grep -oP '(?<=inet\s)\d+(\.\d+){3}' || true)
-        [ -n "${W_IP}" ] && WLAN0_IP="${W_IP}"
+    # Real primary interface RX/TX rate delta
+    IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}' || true)"
+    [ -z "${IFACE}" ] && IFACE="eth0"
+    cur_rx="$(read_bytes "${IFACE}" rx)"
+    cur_tx="$(read_bytes "${IFACE}" tx)"
+    rx_rate=0; tx_rate=0
+    if (( prev_ts > 0 && now_ts > prev_ts )); then
+        dt=$(( now_ts - prev_ts ))
+        rx_rate=$(( (cur_rx - prev_rx) / dt ))
+        tx_rate=$(( (cur_tx - prev_tx) / dt ))
+        (( rx_rate < 0 )) && rx_rate=0
+        (( tx_rate < 0 )) && tx_rate=0
+    fi
+    prev_rx=${cur_rx}; prev_tx=${cur_tx}; prev_ts=${now_ts}
+
+    # Real Wi-Fi link info
+    WIFI_INFO="Not connected"
+    if [ -r /proc/net/wireless ] && [ "${WLAN_IP}" != "DOWN" ]; then
+        sig="$(awk '/wlan0/ {gsub("\\.","",$3); print int($3*100/70)}' /proc/net/wireless 2>/dev/null || true)"
+        ssid=""
+        if command -v iwgetid >/dev/null 2>&1; then
+            ssid="$(iwgetid -r wlan0 2>/dev/null || true)"
+        elif command -v iw >/dev/null 2>&1; then
+            ssid="$(iw dev wlan0 link 2>/dev/null | awk -F'SSID: ' '/SSID:/ {print $2; exit}' || true)"
+        fi
+        WIFI_INFO="${ssid:-Wi-Fi} (${sig:-?}%)"
     fi
 
-    # Socket count
-    SOCKETS_EST="4"
+    # Real Gateway & DNS
+    GW="$(ip route show default 2>/dev/null | awk '/default/ {print $3; exit}' || echo "none")"
+    DNS="$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf 2>/dev/null || echo "none")"
+
+    # Real established TCP socket count (exclude header!)
+    SOCKS=0
     if command -v ss >/dev/null 2>&1; then
-        SOCKETS_EST=$(ss -t state established 2>/dev/null | wc -l || echo 4)
+        SOCKS="$(ss -tH state established 2>/dev/null | wc -l || echo 0)"
     fi
 
-    printf "\033[H"
-    cat << EOF
-╔════════════════════════════════════════════════════════╗
-║  CHRONO MATRIX & NETWORK SOCKET MONITOR                ║
-╠════════════════════════════════════════════════════════╣
-║  TIME: [ ${TIME_STR} ]                                ║
-║  DATE: [ ${DATE_STR} ]                 ║
-║  UPTIME: ${UPTIME_STR}                              ║
-╠────────────────────────────────────────────────────────╣
-║  eth0  : ${ETH0_IP}        [RX: 412 KB/s  TX: 84 KB/s]  ║
-║  wlan0 : ${WLAN0_IP}    [Signal: 88%  PHY: 802.11n]  ║
-║  PING  : 1.1.1.1 -> 14.2 ms (Gateway: 1.2 ms)          ║
-║  SOCKS : ${SOCKETS_EST} Active Established | 0 Drop | DNS: 1.1.1.1    ║
-╚════════════════════════════════════════════════════════╝
- [ Live Packet Stream: 0-Traps virtio-net / BCM43438 ]
-EOF
+    # Non-blocking async ping every 10 seconds
+    if (( ping_tick % 10 == 0 )) && [ "${GW}" != "none" ] && command -v ping >/dev/null 2>&1; then
+        (
+            lat="$(ping -c 1 -W 1 1.1.1.1 2>/dev/null | awk -F'time=' '/time=/ {print $2}' | awk '{print $1}' || true)"
+            if [ -n "${lat}" ]; then
+                printf '%s ms\n' "${lat}" > "${PING_CACHE}"
+            else
+                printf 'unreachable\n' > "${PING_CACHE}"
+            fi
+        ) >/dev/null 2>&1 &
+    fi
+    ping_tick=$(( ping_tick + 1 ))
+    PING_STR="$(cat "${PING_CACHE}" 2>/dev/null || echo "checking...")"
+
+    printf '\033[H'
+    printf '╔════════════════════════════════════════════════════════╗\033[K\n'
+    printf '║  %-52.52s  ║\033[K\n' "CHRONO & LIVE NETWORK TELEMETRY"
+    printf '╠════════════════════════════════════════════════════════╣\033[K\n'
+    printf '║  %-52.52s  ║\033[K\n' "TIME   : ${TIME_STR}"
+    printf '║  %-52.52s  ║\033[K\n' "DATE   : ${DATE_STR}"
+    printf '║  %-52.52s  ║\033[K\n' "UPTIME : ${UPTIME_STR}"
+    printf '╠────────────────────────────────────────────────────────╣\033[K\n'
+    printf '║  %-52.52s  ║\033[K\n' "eth0   : ${ETH_IP}  |  GW: ${GW}"
+    printf '║  %-52.52s  ║\033[K\n' "wlan0  : ${WLAN_IP}  |  ${WIFI_INFO}"
+    printf '║  %-52.52s  ║\033[K\n' "RATE   : ${IFACE}  RX $(fmt_rate ${rx_rate})  TX $(fmt_rate ${tx_rate})"
+    printf '║  %-52.52s  ║\033[K\n' "PING   : 1.1.1.1 -> ${PING_STR}  |  DNS: ${DNS}"
+    printf '║  %-52.52s  ║\033[K\n' "SOCKS  : ${SOCKS} established TCP"
+    printf '╚════════════════════════════════════════════════════════╝\033[K\n'
+    printf ' [ RPi3B+ LAN7515 / BCM43455 Wi-Fi ]\033[K\n'
     sleep 1
 done

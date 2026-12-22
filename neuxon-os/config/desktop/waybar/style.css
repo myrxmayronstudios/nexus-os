@@ -1,15 +1,13 @@
 /* ============================================================================
- * Neuxon OS v5.0 - 16-Bit Obsidian Glass Waybar Stylesheet
+ * Neuxon OS v5.1 - 16-Bit Obsidian Glass Waybar Stylesheet (GTK3-valid CSS)
  * Void Base: #050608 | Glass Panel: rgba(10, 13, 18, 0.82)
  * Active Focus Border: #CBD5E1 | Subtle Hairline: rgba(168, 178, 193, 0.24)
- * Hover / Active Pill: rgba(42, 51, 68, 0.92) | Text: #F1F5F9 / #94A3B8
  * ============================================================================ */
 
 * {
     font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: 11.5px;
     font-feature-settings: "tnum";
-    font-variant-numeric: tabular-nums;
     font-weight: 500;
     min-height: 0;
     border: none;
@@ -33,16 +31,15 @@ window#waybar.top-bar {
 /* Start Menu Button */
 #custom-start {
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: 12px;
     color: #ffffff;
     background-color: rgba(18, 22, 30, 0.90);
-    border: 1px solid rgba(168, 178, 193, 0.24);
+    border: 1px solid rgba(168, 178, 193, 0.26);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     border-radius: 6px;
-    padding: 1px 12px;
-    margin: 2px 4px;
-    letter-spacing: 0.5px;
-    transition: all 0.1s ease;
+    padding: 1px 10px;
+    margin: 3px 3px 3px 6px;
+    transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
 }
 
 #custom-start:hover {
@@ -59,13 +56,22 @@ window#waybar.top-bar {
     color: #94a3b8;
     background-color: rgba(18, 22, 30, 0.80);
     border: 1px solid rgba(168, 178, 193, 0.20);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    padding: 1px 8px;
-    margin: 2px 2px;
+    padding: 1px 7px;
+    margin: 3px 1px;
     border-radius: 4px;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    transition: all 0.1s ease;
+    transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+}
+
+#custom-ws1.active,
+#custom-ws2.active,
+#custom-ws3.active,
+#custom-ws4.active {
+    color: #ffffff;
+    background-color: rgba(42, 51, 68, 0.95);
+    border-color: #cbd5e1;
+    font-weight: 700;
 }
 
 #custom-ws1:hover,
@@ -73,17 +79,17 @@ window#waybar.top-bar {
 #custom-ws3:hover,
 #custom-ws4:hover {
     color: #ffffff;
-    background-color: rgba(42, 51, 68, 0.92);
+    background-color: rgba(42, 51, 68, 0.85);
     border-color: #cbd5e1;
 }
 
 /* Windows-Style Running Taskbar in Center */
 #taskbar {
-    background-color: rgba(18, 22, 30, 0.60);
+    background-color: rgba(18, 22, 30, 0.55);
     border: 1px solid rgba(168, 178, 193, 0.20);
     border-radius: 6px;
     padding: 1px 4px;
-    margin: 2px 4px;
+    margin: 3px 4px;
 }
 
 #taskbar button {
@@ -91,10 +97,9 @@ window#waybar.top-bar {
     border: 1px solid transparent;
     border-radius: 4px;
     color: #94a3b8;
-    padding: 0 8px;
+    padding: 0 7px;
     margin: 1px 2px;
     font-weight: 500;
-    transition: all 0.1s ease;
 }
 
 #taskbar button:hover {
@@ -108,10 +113,27 @@ window#waybar.top-bar {
     color: #ffffff;
     border-color: #cbd5e1;
     font-weight: 700;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 
-/* System Tray & Telemetry Pills */
+/* System Tray */
+#tray {
+    background-color: rgba(18, 22, 30, 0.80);
+    border: 1px solid rgba(168, 178, 193, 0.20);
+    border-radius: 6px;
+    padding: 1px 6px;
+    margin: 3px 2px;
+}
+
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+    background-color: #581c1c;
+}
+
+/* System Telemetry Pills */
 #custom-volume,
 #network,
 #cpu,
@@ -121,12 +143,11 @@ window#waybar.top-bar {
 #custom-power {
     background-color: rgba(18, 22, 30, 0.85);
     border: 1px solid rgba(168, 178, 193, 0.24);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     border-radius: 6px;
     color: #f1f5f9;
-    padding: 1px 8px;
-    margin: 2px 2px;
-    transition: all 0.1s ease;
+    padding: 1px 7px;
+    margin: 3px 2px;
+    transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
 }
 
 #custom-volume:hover,
@@ -134,11 +155,15 @@ window#waybar.top-bar {
 #cpu:hover,
 #temperature:hover,
 #memory:hover,
-#clock:hover,
-#custom-power:hover {
+#clock:hover {
     border-color: #cbd5e1;
     color: #ffffff;
     background-color: rgba(42, 51, 68, 0.92);
+}
+
+#custom-volume.muted {
+    color: #94a3b8;
+    border-color: rgba(248, 113, 113, 0.45);
 }
 
 #temperature.critical {
@@ -149,14 +174,15 @@ window#waybar.top-bar {
 }
 
 #network.disconnected {
-    color: #64748b;
-    border-color: #f87171;
+    color: #94a3b8;
+    border-color: rgba(248, 113, 113, 0.55);
 }
 
 #custom-power {
     color: #f87171;
     font-weight: 700;
-    padding: 1px 10px;
+    padding: 1px 9px;
+    margin-right: 6px;
 }
 
 #custom-power:hover {
@@ -170,7 +196,6 @@ tooltip {
     background-color: rgba(10, 13, 18, 0.96);
     border: 1px solid #8a96a8;
     border-radius: 6px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
     color: #f1f5f9;
     padding: 4px;
 }
@@ -181,14 +206,14 @@ tooltip label {
 }
 
 /* ============================================================================
- * FLOATING QUICK DOCK (macOS Style, Bottom-Centered)
+ * FLOATING QUICK DOCK (Bottom-Centered, fits >= 800px displays)
  * ============================================================================ */
 window#waybar.dock {
     background-color: rgba(10, 13, 18, 0.84);
     border: 1px solid rgba(168, 178, 193, 0.28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 24px rgba(0, 0, 0, 0.85);
-    border-radius: 12px;
-    padding: 3px 8px;
+    border-radius: 10px;
+    padding: 2px 6px;
 }
 
 #custom-dock-browser,
@@ -204,14 +229,13 @@ window#waybar.dock {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     border-radius: 6px;
     color: #f1f5f9;
-    min-width: 96px;
-    height: 36px;
-    min-height: 36px;
-    padding: 0 12px;
-    margin: 2px 3px;
+    min-width: 72px;
+    min-height: 32px;
+    padding: 0 8px;
+    margin: 3px 2px;
     font-weight: 600;
-    font-size: 11.5px;
-    transition: all 0.12s ease-in-out;
+    font-size: 11px;
+    transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
 #custom-dock-browser:hover,
@@ -225,5 +249,4 @@ window#waybar.dock {
     background-color: rgba(42, 51, 68, 0.92);
     color: #ffffff;
     border-color: #cbd5e1;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 8px rgba(0, 0, 0, 0.6);
 }

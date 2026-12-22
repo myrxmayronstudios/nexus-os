@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Neuxon Notes & Text Editor
+Comment=Monochrome text editor with Find, Undo/Redo, and auto-loaded notes
+Exec=/usr/local/bin/neuxon-notes %F
+Icon=accessories-text-editor
+Terminal=false
+MimeType=text/plain;text/markdown;application/json;application/xml;
+Categories=Utility;TextEditor;
+Keywords=notes;editor;text;notepad;memo;

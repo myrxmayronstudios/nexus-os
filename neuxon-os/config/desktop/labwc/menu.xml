@@ -3,7 +3,7 @@
 
   <!-- Desktop Background Right-Click Context Menu -->
   <menu id="root-menu" label="NEUXON OS">
-    <item label="❖ Start / Search Apps (Win)">
+    <item label="◆  Start / Search Apps (Win+Space)">
       <action name="Execute">
         <command>fuzzel</command>
       </action>
@@ -16,53 +16,76 @@
         <command>/usr/local/bin/neuxon-launch terminal</command>
       </action>
     </item>
-    <item label="📁 File Explorer (Win+E)">
+    <item label="[D] File Explorer (Win+E)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-files</command>
       </action>
     </item>
-    <item label="🌐 Web Browser (Chromium)">
+    <item label="[W] Web Browser (Chromium)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-browser</command>
       </action>
     </item>
-    <item label="🖩 Calculator">
+    <item label="[=] Calculator">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-calc</command>
       </action>
     </item>
-    <item label="📝 Notes &amp; Text Editor">
+    <item label="[N] Notes &amp; Text Editor (Win+N)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-notes</command>
       </action>
     </item>
-    <item label="📊 System Monitor (Ctrl+Shift+Esc)">
+    <item label="[M] System Monitor (Ctrl+Shift+Esc)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-btop-open</command>
       </action>
     </item>
+    <item label="[♫] Music Player (cmus)">
+      <action name="Execute">
+        <command>/usr/local/bin/neuxon-launch music</command>
+      </action>
+    </item>
 
     <separator />
 
-    <item label="⚙ Settings &amp; Control Center (Win+C)">
+    <item label="[+] Screenshot: Full Screen (Print)">
+      <action name="Execute">
+        <command>/usr/local/bin/neuxon-screenshot full</command>
+      </action>
+    </item>
+    <item label="[+] Screenshot: Area Snip (Win+Shift+S)">
+      <action name="Execute">
+        <command>/usr/local/bin/neuxon-screenshot area</command>
+      </action>
+    </item>
+
+    <separator />
+
+    <item label="[*] Settings &amp; Control Center (Win+I)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-settings</command>
       </action>
     </item>
-    <item label="🖥 Display &amp; Wallpaper">
+    <item label="[#] Display &amp; Wallpaper">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-settings display</command>
       </action>
     </item>
-    <item label="🛠 Refresh &amp; Heal Desktop">
+    <item label="[!] System Health &amp; Repair">
       <action name="Execute">
-        <command>/usr/local/bin/neuxon-doctor --gui</command>
+        <command>/usr/local/bin/neuxon-launch doctor</command>
       </action>
     </item>
 
     <separator />
 
-    <item label="⏻ Power Options (Win+P)">
+    <item label="[L] Lock Screen (Win+L)">
+      <action name="Execute">
+        <command>/usr/local/bin/neuxon-lock</command>
+      </action>
+    </item>
+    <item label="[×] Power Options (Win+P)">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-power</command>
       </action>
@@ -77,13 +100,13 @@
     <item label="[ □ ] Maximize / Restore (Win+Up)">
       <action name="ToggleMaximize" />
     </item>
-    <item label="[ 🠜 ] Snap Left (Win+Left)">
+    <item label="[ ← ] Snap Left (Win+Left)">
       <action name="SnapToEdge" direction="left" />
     </item>
-    <item label="[ 🠞 ] Snap Right (Win+Right)">
+    <item label="[ → ] Snap Right (Win+Right)">
       <action name="SnapToEdge" direction="right" />
     </item>
-    <item label="[ ⮝ ] Always on Top">
+    <item label="[ ↑ ] Always on Top">
       <action name="ToggleAlwaysOnTop" />
     </item>
     <separator />

@@ -1,15 +1,11 @@
 
-  ┌──────────────────────────────────────────────┐
-  │                                              │
-  │   NEUXON OS // RPi3B+ ARM64                  │
-  │   Precision-Engineered Linux                 │
-  │                                              │
-  │   CPU: Cortex-A53 x4 @ 1.4GHz               │
-  │   RAM: 1GB LPDDR2 + ZRAM (zstd)             │
-  │   GPU: VideoCore IV (vc4-kms-v3d)            │
-  │                                              │
-  │   Type 'fastfetch' for system information    │
-  │   Type 'btop' for system monitoring          │
-  │                                              │
-  └──────────────────────────────────────────────┘
-
+  ┌──────────────────────────────────────────────────────┐
+  │  NEUXON OS v5.1 // RPi3B+ ARM64 OBSIDIAN EDITION     │
+  │  CPU: Cortex-A53 x4 @ 1.4GHz  |  GPU: VideoCore IV   │
+  │  RAM: 1GB LPDDR2 + ZRAM (zstd)                       │
+  ├──────────────────────────────────────────────────────┤
+  │  Type 'fastfetch' for specs  |  'btop' for monitor   │
+  │  Type 'neuxon-doctor' for system diagnostics         │
+  │  [SECURITY] Default login: neuxon / neuxon           │
+  │             Run 'passwd' to change your password!    │
+  └──────────────────────────────────────────────────────┘

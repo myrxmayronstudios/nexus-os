@@ -1,45 +1,52 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Chromium Web Browser Launcher
-# Hardware-tuned for Raspberry Pi 3B+ (1GB LPDDR2, vc4-kms-v3d Wayland)
+# Neuxon OS v5.1 - Chromium Web Browser Launcher
+# Tuned for Raspberry Pi 3B+ (1GB LPDDR2 + ZRAM, vc4-kms-v3d Wayland)
+# Security: NEVER passes --no-sandbox unless running as root!
 # ============================================================================
 set -u
 
 STARTPAGE="${HOME}/.local/share/neuxon/startpage.html"
-if [ ! -f "$STARTPAGE" ]; then
+if [ ! -f "${STARTPAGE}" ]; then
     mkdir -p "${HOME}/.local/share/neuxon"
     if [ -f /usr/local/share/neuxon/startpage.html ]; then
-        cp /usr/local/share/neuxon/startpage.html "$STARTPAGE"
+        cp /usr/local/share/neuxon/startpage.html "${STARTPAGE}"
     fi
 fi
 
 URL="${1:-file://${STARTPAGE}}"
 shift || true
 
-# RPi3B+ Wayland flags
 CHROMIUM_FLAGS=(
     --ozone-platform=wayland
     --enable-features=UseOzonePlatform
-    --no-sandbox
-    --test-type
     --disable-dev-shm-usage
     --disable-background-networking
+    --disable-features=TranslateUI
     --process-per-site
+    --renderer-process-limit=2
+    --disk-cache-size=52428800
+    --media-cache-size=16777216
     --force-dark-mode
     --enable-smooth-scrolling
     --password-store=basic
 )
 
-for bin in chromium-browser chromium google-chrome; do
+# Chromium only needs --no-sandbox when launched as UID 0
+if [ "$(id -u)" -eq 0 ]; then
+    CHROMIUM_FLAGS+=(--no-sandbox --test-type)
+fi
+
+for bin in chromium chromium-browser google-chrome; do
     if command -v "$bin" >/dev/null 2>&1; then
         exec "$bin" "${CHROMIUM_FLAGS[@]}" "$URL" "$@"
     fi
 done
 
-# Fallback: text browser inside foot
-if command -v w3m >/dev/null 2>&1; then
+if command -v min >/dev/null 2>&1; then
+    exec min "$URL" "$@"
+elif command -v w3m >/dev/null 2>&1; then
     exec foot --app-id=neuxon-browser -e w3m "$URL"
 else
-    echo "No browser installed. Run: sudo apt install chromium"
-    read -r _
+    exec foot --app-id=neuxon-browser -e sh -c "echo 'No browser installed. Run: sudo apt install chromium'; read -r _"
 fi

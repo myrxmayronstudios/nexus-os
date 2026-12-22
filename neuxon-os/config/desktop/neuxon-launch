@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.0 - Universal Fault-Tolerant Application Launcher
-# Intercepts app launches, provides graceful fallbacks, and guarantees sizing
+# Neuxon OS v5.1 - Universal Fault-Tolerant Application Launcher
 # ============================================================================
 set -u
 
 LOGFILE="/tmp/neuxon-heal.log"
-TIMESTAMP() { date +"%Y-%m-%d %H:%M:%S"; }
-
 log_heal() {
-    echo "[$(TIMESTAMP)] [LAUNCH-FALLBACK] $1" >> "${LOGFILE}"
+    printf '[%s] [LAUNCH-FALLBACK] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "${LOGFILE}" 2>/dev/null || true
 }
 
 APP="${1:-}"
@@ -19,19 +16,17 @@ case "${APP}" in
     browser|web|chromium|chromium-browser|google-chrome|min)
         if [ -x /usr/local/bin/neuxon-browser ]; then
             exec /usr/local/bin/neuxon-browser "$@"
-        elif command -v chromium-browser >/dev/null 2>&1; then
-            exec chromium-browser --ozone-platform=wayland "$@"
         elif command -v chromium >/dev/null 2>&1; then
             exec chromium --ozone-platform=wayland "$@"
+        elif command -v chromium-browser >/dev/null 2>&1; then
+            exec chromium-browser --ozone-platform=wayland "$@"
         elif command -v min >/dev/null 2>&1; then
             exec min "$@"
-        elif [ -x /opt/Min/min ]; then
-            exec /opt/Min/min "$@"
         elif command -v firefox-esr >/dev/null 2>&1; then
             exec firefox-esr "$@"
         else
-            log_heal "No GUI browser installed; spawning Lynx/w3m fallback"
-            foot --app-id=neuxon-browser --window-size-chars=104x32 -e sh -c "if command -v w3m >/dev/null; then w3m https://duckduckgo.com; elif command -v lynx >/dev/null; then lynx https://duckduckgo.com; else echo 'No browser installed. Run: sudo apt install chromium'; exec sh; fi"
+            log_heal "No GUI browser installed; spawning text browser fallback"
+            exec foot --app-id=neuxon-browser --window-size-chars=104x32 -e sh -c "if command -v w3m >/dev/null; then w3m https://duckduckgo.com; else echo 'No browser installed. Run: sudo apt install chromium'; read -r _; fi"
         fi
         ;;
 
@@ -41,51 +36,32 @@ case "${APP}" in
         elif command -v alacritty >/dev/null 2>&1; then
             exec alacritty "$@"
         else
-            log_heal "foot not found, using generic x-terminal-emulator"
+            log_heal "foot not found, using x-terminal-emulator"
             exec x-terminal-emulator "$@"
         fi
         ;;
 
-    btop|monitor)
-        if [ -x /usr/local/bin/neuxon-btop-open ]; then
-            exec /usr/local/bin/neuxon-btop-open "$@"
-        elif [ -x /usr/local/bin/btop ]; then
-            exec /usr/local/bin/btop "$@"
-        else
-            exec /usr/bin/btop "$@"
-        fi
+    btop|monitor|taskmgr)
+        exec /usr/local/bin/neuxon-btop-open "$@"
         ;;
 
     btm|bottom)
         if command -v btm >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-btop-float --window-size-chars=98x30 -e btm "$@"
+            exec foot --app-id=neuxon-btop-float --title="Bottom Hardware Graphs" --window-size-chars=98x30 -e btm "$@"
         else
-            exec /usr/local/bin/neuxon-launch btop "$@"
+            exec /usr/local/bin/neuxon-btop-open "$@"
         fi
         ;;
 
     files|filemanager|pcmanfm|yazi|explorer)
-        if [ -x /usr/local/bin/neuxon-files ]; then
-            exec /usr/local/bin/neuxon-files "$@"
-        elif command -v pcmanfm >/dev/null 2>&1; then
-            exec pcmanfm "$@"
-        elif command -v yazi >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-files --window-size-chars=104x32 -e yazi "$@"
-        elif command -v mc >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-files --window-size-chars=104x32 -e mc "$@"
-        elif command -v ranger >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-files --window-size-chars=104x32 -e ranger "$@"
-        else
-            log_heal "No file manager found, falling back to shell explorer"
-            exec foot --app-id=neuxon-files --window-size-chars=104x32 -e sh -c "ls -la; exec bash"
-        fi
+        exec /usr/local/bin/neuxon-files "$@"
         ;;
 
     mc|midnight-commander)
         if command -v mc >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-files --window-size-chars=104x32 -e mc "$@"
+            exec foot --app-id=neuxon-files --title="Midnight Commander" --window-size-chars=104x32 -e mc "$@"
         else
-            exec /usr/local/bin/neuxon-launch files "$@"
+            exec /usr/local/bin/neuxon-files "$@"
         fi
         ;;
 
@@ -109,30 +85,43 @@ case "${APP}" in
         elif command -v nano >/dev/null 2>&1; then
             exec foot --app-id=neuxon-notes-gui --window-size-chars=104x32 -e nano "$@"
         else
-            exec foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget "$@"
+            exec foot --app-id=neuxon-notes-gui --window-size-chars=104x32 -e vi "$@"
         fi
         ;;
 
     settings|control|control-panel|neuxon-settings|neuxon-control)
-        if [ -x /usr/local/bin/neuxon-settings ]; then
-            exec /usr/local/bin/neuxon-settings "$@"
-        elif [ -x /usr/local/bin/neuxon-control ]; then
-            exec /usr/local/bin/neuxon-control "$@"
+        exec /usr/local/bin/neuxon-settings "$@"
+        ;;
+
+    audio|mixer|volume)
+        if command -v pavucontrol >/dev/null 2>&1; then
+            exec pavucontrol "$@"
+        elif command -v alsamixer >/dev/null 2>&1; then
+            exec foot --app-id=neuxon-settings --title="ALSA Audio Mixer" -e alsamixer
         else
-            exec foot -a neuxon-control -T "Neuxon Control Center" /usr/local/bin/neuxon-control "$@"
+            exec /usr/local/bin/neuxon-settings audio
         fi
         ;;
 
-    music|audio|player|cmus|kew)
+    calendar|cal)
+        exec foot --app-id=neuxon-calendar --title="Calendar" --window-size-chars=38x16 -e sh -c "cal -3 2>/dev/null || date; echo ''; printf 'Press Enter to close...'; read -r _"
+        ;;
+
+    screenshot|snip)
+        exec /usr/local/bin/neuxon-screenshot "${1:-area}"
+        ;;
+
+    lock)
+        exec /usr/local/bin/neuxon-lock
+        ;;
+
+    music|player|cmus|kew)
         if command -v cmus >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-music --window-size-chars=96x28 -e cmus "$@"
-        elif command -v kew >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-music --window-size-chars=96x28 -e kew "$@"
+            exec foot --app-id=neuxon-music --title="C* Music Player (cmus)" --window-size-chars=96x28 -e cmus "$@"
         elif command -v mpv >/dev/null 2>&1; then
             exec foot --app-id=neuxon-music --window-size-chars=80x20 -e mpv --player-operation-mode=pseudo-gui "$@"
         else
-            log_heal "No dedicated music player found"
-            exec foot --app-id=neuxon-music --window-size-chars=80x16 -e sh -c "echo 'No audio player installed. Run: sudo apt install cmus'; read -r _"
+            exec foot --app-id=neuxon-music --window-size-chars=80x14 -e sh -c "echo 'No audio player installed. Run: sudo apt install cmus'; read -r _"
         fi
         ;;
 
@@ -142,7 +131,6 @@ case "${APP}" in
         elif command -v feh >/dev/null 2>&1; then
             exec feh "$@"
         else
-            log_heal "No image viewer found, falling back to mpv"
             exec mpv --image-display-duration=inf "$@"
         fi
         ;;
@@ -153,66 +141,55 @@ case "${APP}" in
         elif command -v evince >/dev/null 2>&1; then
             exec evince "$@"
         else
-            log_heal "No PDF viewer found"
-            exec foot --app-id=neuxon-err --window-size-chars=70x12 -e sh -c "echo 'No document viewer installed. Run: sudo apt install zathura'; read -r _"
+            exec foot --app-id=neuxon-err --window-size-chars=70x12 -e sh -c "echo 'No PDF viewer installed. Run: sudo apt install zathura'; read -r _"
         fi
         ;;
 
     disk|storage|ncdu)
         if command -v ncdu >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-ncdu --window-size-chars=100x30 -e ncdu /
+            exec foot --app-id=neuxon-ncdu --title="Disk Usage (ncdu)" --window-size-chars=100x30 -e ncdu /
         else
-            exec foot --app-id=neuxon-ncdu --window-size-chars=80x24 -e sh -c "df -h; echo ''; exec sh"
+            exec foot --app-id=neuxon-ncdu --window-size-chars=80x24 -e sh -c "df -h; echo ''; exec bash"
+        fi
+        ;;
+
+    mousepad)
+        if command -v mousepad >/dev/null 2>&1; then
+            exec mousepad "$@"
+        else
+            exec /usr/local/bin/neuxon-notes "$@"
+        fi
+        ;;
+
+    micro|hx)
+        if command -v "${APP}" >/dev/null 2>&1; then
+            exec foot --app-id=neuxon-notes-gui --window-size-chars=104x32 -e "${APP}" "$@"
+        else
+            exec /usr/local/bin/neuxon-notes "$@"
         fi
         ;;
 
     fastfetch|sysinfo)
         if command -v fastfetch >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-fastfetch --window-size-chars=96x28 -e sh -c "fastfetch; echo ''; echo 'Press [Enter] to exit.'; read -r _"
-        elif command -v neofetch >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-fastfetch --window-size-chars=96x28 -e sh -c "neofetch; echo ''; echo 'Press [Enter] to exit.'; read -r _"
+            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "fastfetch; echo ''; printf 'Press Enter to exit...'; read -r _"
         else
-            log_heal "fastfetch missing, running kernel uname diagnostic"
-            exec foot --app-id=neuxon-fastfetch --window-size-chars=96x28 -e sh -c "uname -a; lscpu; free -h; echo ''; echo 'Press [Enter] to exit.'; read -r _"
+            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "uname -a; free -h; df -h /; echo ''; printf 'Press Enter to exit...'; read -r _"
         fi
         ;;
 
     doctor|heal)
-        exec foot --app-id=neuxon-heal --window-size-chars=88x24 -e /usr/local/bin/neuxon-doctor --gui
+        exec foot --app-id=neuxon-heal --title="Neuxon Doctor Diagnostics" --window-size-chars=88x28 -e /usr/local/bin/neuxon-doctor --gui
         ;;
 
     power|exit)
-        if [ -x /usr/local/bin/neuxon-power ]; then
-            exec /usr/local/bin/neuxon-power "$@"
-        else
-            exec foot --app-id=neuxon-power --window-size-chars=60x14 -e sh -c "
-                echo '╔════════════════════════════════════════════════════════╗'
-                echo '║          NEUXON OS POWER MANAGEMENT                    ║'
-                echo '╠════════════════════════════════════════════════════════╣'
-                echo '║  [1] Power Off System                                  ║'
-                echo '║  [2] Reboot System                                     ║'
-                echo '║  [3] Exit Wayland Session                              ║'
-                echo '║  [4] Cancel                                            ║'
-                echo '╚════════════════════════════════════════════════════════╝'
-                read -p 'Select option [1-4]: ' opt
-                case \"\$opt\" in
-                    1) sudo poweroff ;;
-                    2) sudo reboot ;;
-                    3) pkill labwc ;;
-                    *) exit 0 ;;
-                esac
-            "
-        fi
+        exec /usr/local/bin/neuxon-power "$@"
         ;;
 
     *)
-        # Generic launcher with auto-terminal wrap for CLI tools
         if [ -z "${APP}" ]; then
             exec fuzzel
         fi
-
         if command -v "${APP}" >/dev/null 2>&1; then
-            # Test if binary is graphical or TUI
             if ldd "$(command -v "${APP}")" 2>/dev/null | grep -qE "libwayland|libX11|libgtk|libQt"; then
                 exec "${APP}" "$@"
             else
@@ -220,7 +197,7 @@ case "${APP}" in
             fi
         else
             log_heal "Command '${APP}' not found in PATH"
-            exec foot --app-id="neuxon-err" --window-size-chars=70x12 -e sh -c "echo 'Command not found: ${APP}'; echo 'Press [Enter] to exit.'; read -r _"
+            exec foot --app-id="neuxon-err" --window-size-chars=70x12 -e sh -c "printf 'Command not found: %s\nPress Enter to exit...' \"\$1\"; read -r _" _ "${APP}"
         fi
         ;;
 esac

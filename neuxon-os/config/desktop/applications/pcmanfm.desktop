@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=PCManFM File Manager
-Comment=Lightweight graphical file manager
-Exec=/usr/local/bin/neuxon-launch pcmanfm %U
+Name=File Manager (PCManFM)
+Comment=Graphical file manager with Trash, USB auto-mount & tabs
+Exec=/usr/local/bin/neuxon-files %U
 Icon=system-file-manager
 Terminal=false
+MimeType=inode/directory;
 Categories=System;FileManager;
-Keywords=files;folders;browser;manager;pcmanfm;
+Keywords=files;folders;explorer;manager;pcmanfm;

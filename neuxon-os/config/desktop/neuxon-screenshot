@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Neuxon OS v5.1 - Screenshot Utility (Full / Area Snip + Clipboard)
+# Usage: neuxon-screenshot [full|area]
+# ============================================================================
+set -u
+
+MODE="${1:-full}"
+OUT_DIR="${HOME}/Pictures/Screenshots"
+mkdir -p "${OUT_DIR}"
+TS="$(date +%Y%m%d_%H%M%S)"
+
+if ! command -v grim >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Error" "grim is not installed."
+    exit 1
+fi
+
+case "${MODE}" in
+    area|region|snip)
+        if ! command -v slurp >/dev/null 2>&1; then
+            command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Error" "slurp is not installed."
+            exit 1
+        fi
+        OUT_FILE="${OUT_DIR}/area_${TS}.png"
+        GEOM="$(slurp 2>/dev/null || true)"
+        if [ -z "${GEOM}" ]; then
+            exit 0  # User pressed Escape to cancel
+        fi
+        if grim -g "${GEOM}" "${OUT_FILE}"; then
+            if command -v wl-copy >/dev/null 2>&1; then
+                wl-copy --type image/png < "${OUT_FILE}" 2>/dev/null || true
+            fi
+            command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Saved" "Area copied to clipboard & saved:\n${OUT_FILE}"
+        else
+            command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Failed" "Could not capture selected area."
+            exit 1
+        fi
+        ;;
+    full|screen|*)
+        OUT_FILE="${OUT_DIR}/screen_${TS}.png"
+        if grim "${OUT_FILE}"; then
+            if command -v wl-copy >/dev/null 2>&1; then
+                wl-copy --type image/png < "${OUT_FILE}" 2>/dev/null || true
+            fi
+            command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Saved" "Full screen copied to clipboard & saved:\n${OUT_FILE}"
+        else
+            command -v notify-send >/dev/null 2>&1 && notify-send "Screenshot Failed" "Could not capture display."
+            exit 1
+        fi
+        ;;
+esac

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Neuxon OS - Disable and Mask Unnecessary Services
-# Reduces memory usage and speeds up boot time
+# ============================================================================
+# Neuxon OS v5.1 - Service Optimizer
+# Reduces memory footprint and speeds up boot while KEEPING NTP time sync
+# (essential on Raspberry Pi 3B+, which has no hardware RTC, for HTTPS/TLS!).
+# ============================================================================
 
 echo "=== Neuxon OS Service Optimizer ==="
 
-# Services to disable (if they exist)
 DISABLE_SERVICES=(
     bluetooth.service
     hciuart.service
@@ -24,14 +26,11 @@ DISABLE_SERVICES=(
     man-db.timer
     e2scrub_all.timer
     e2scrub_reap.service
-    fstrim.timer
     motd-news.timer
     phpsessionclean.timer
     remote-fs.target
-    systemd-timesyncd.service
 )
 
-# Services to mask completely
 MASK_SERVICES=(
     ModemManager.service
     avahi-daemon.service
@@ -52,17 +51,21 @@ for svc in "${MASK_SERVICES[@]}"; do
     systemctl mask "${svc}" 2>/dev/null || true
 done
 
-# Configure journald for minimal logging
+# Ensure NTP time sync IS enabled (Pi 3B+ has no RTC; HTTPS breaks without it)
+systemctl unmask systemd-timesyncd.service 2>/dev/null || true
+systemctl enable systemd-timesyncd.service 2>/dev/null || true
+
+# Configure journald for low-RAM volatile logging (keep notice/warning/err)
 mkdir -p /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/neuxon.conf << 'JOURNALEOF'
 [Journal]
 Storage=volatile
 SystemMaxUse=16M
 RuntimeMaxUse=16M
-MaxLevelStore=warning
+MaxLevelStore=notice
 MaxLevelSyslog=warning
-MaxLevelKMsg=warning
-MaxLevelConsole=warning
+MaxLevelKMsg=notice
+MaxLevelConsole=err
 Compress=yes
 JOURNALEOF
 
