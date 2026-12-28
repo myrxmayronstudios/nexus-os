@@ -116,7 +116,11 @@ apt-get install -y --no-install-recommends \
     gstreamer1.0-plugins-bad \
     gstreamer1.0-libav \
     python3-pil \
-    gtk-update-icon-cache
+    gtk-update-icon-cache || {
+        echo "[STAGE-03] Retrying dpkg --configure -a (QEMU py3compile BrokenPipe recovery)..."
+        dpkg --configure -a || dpkg --configure -a
+        apt-get install -f -y --no-install-recommends
+    }
 
 fc-cache -fv || true
 
