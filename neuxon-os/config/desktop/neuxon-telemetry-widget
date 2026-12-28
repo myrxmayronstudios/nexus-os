@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.2 - Live Hardware & Thermal Telemetry Widget (100% Real Data)
-# Zero-flicker ANSI cursor home, strict box alignment, real /proc/stat CPU %.
+# Neuxon OS v5.3 - Adaptive Live Hardware & Thermal Telemetry Widget
+# 100% real data, zero-flicker ANSI cursor home, dynamic width & height!
+# Never wraps borders or scrolls off-screen on 800x480 / 720p / 1080p.
 # ============================================================================
 set -u
 
@@ -10,8 +11,8 @@ tput civis 2>/dev/null || true
 clear
 
 render_bar() {
-    local pct="${1:-0}"
-    local width=12
+    local pct="${1:-0}" width="${2:-10}"
+    (( width < 4 )) && return 0
     (( pct < 0 )) && pct=0
     (( pct > 100 )) && pct=100
     local filled=$(( pct * width / 100 ))
@@ -30,6 +31,18 @@ prev_total=0
 prev_idle=0
 
 while true; do
+    cols="$(tput cols 2>/dev/null || echo 52)"
+    lines="$(tput lines 2>/dev/null || echo 14)"
+    (( cols > 64 )) && cols=64
+    (( cols < 22 )) && cols=22
+    inner=$(( cols - 4 ))
+    border="$(printf '─%.0s' $(seq 1 $(( inner + 2 ))))"
+
+    bar_w=12
+    (( inner < 48 )) && bar_w=8
+    (( inner < 36 )) && bar_w=5
+    (( inner < 28 )) && bar_w=0
+
     # 1. Real CPU % from /proc/stat delta
     cpu_pct=0
     if read -r _ u n s id io irq sirq st _ _ < /proc/stat 2>/dev/null; then
@@ -45,35 +58,29 @@ while true; do
     fi
 
     # 2. Real Thermal reading & badge
-    TEMP_C="N/A"
-    TEMP_PCT=0
-    TEMP_TAG="N/A"
-    if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
+    TEMP_C="N/A"; TEMP_PCT=0; TEMP_TAG="N/A"
+    if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
         TEMP_RAW="$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0)"
         if (( TEMP_RAW > 0 )); then
             TEMP_C="$(awk -v t="${TEMP_RAW}" 'BEGIN {printf "%.1f°C", t/1000}')"
             TEMP_INT=$(( TEMP_RAW / 1000 ))
             TEMP_PCT=$(( TEMP_INT * 100 / 85 ))
-            if (( TEMP_INT >= 78 )); then
-                TEMP_TAG="HOT!"
-            elif (( TEMP_INT >= 65 )); then
-                TEMP_TAG="Warm"
-            else
-                TEMP_TAG="OK"
-            fi
+            if (( TEMP_INT >= 78 )); then TEMP_TAG="HOT"
+            elif (( TEMP_INT >= 65 )); then TEMP_TAG="WRM"
+            else TEMP_TAG="OK"; fi
         fi
     fi
 
     # 3. Real CPU frequency & governor
-    FREQ_MHZ="N/A"
-    if [ -f /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq ]; then
-        FREQ_MHZ="$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0) / 1000 )) MHz"
+    FREQ_MHZ="n/a"
+    if [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq ]; then
+        FREQ_MHZ="$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0) / 1000 ))MHz"
     fi
     GOV="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "n/a")"
 
     # 4. Real RAM usage
     RAM_USED=0; RAM_TOTAL=1; RAM_PCT=0
-    if [ -f /proc/meminfo ]; then
+    if [ -r /proc/meminfo ]; then
         MEM_TOTAL_KB="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
         MEM_AVAIL_KB="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
         MEM_USED_KB=$(( MEM_TOTAL_KB - MEM_AVAIL_KB ))
@@ -82,60 +89,77 @@ while true; do
         (( MEM_TOTAL_KB > 0 )) && RAM_PCT=$(( MEM_USED_KB * 100 / MEM_TOTAL_KB ))
     fi
 
-    # 5. Real ZRAM usage (aggregates ALL zram devices)
+    # 5. Real ZRAM usage
     ZRAM_STR="Inactive"
     if command -v zramctl >/dev/null 2>&1; then
-        ZRAM_STR="$(zramctl --bytes --noheadings --output DISKSIZE,DATA,COMPR 2>/dev/null | awk '{ds+=$1; d+=$2; c+=$3} END {if (ds>0) { if (c>0) printf "%dMB pool (%.1fx, %dMB used)", ds/1048576, d/c, c/1048576; else printf "%dMB pool (idle)", ds/1048576 } else print "Inactive"}')"
+        ZRAM_STR="$(zramctl --bytes --noheadings --output DISKSIZE,DATA,COMPR 2>/dev/null | awk '{ds+=$1; d+=$2; c+=$3} END {if (ds>0) { if (c>0) printf "%dM (%.1fx)", ds/1048576, d/c; else printf "%dM (idle)", ds/1048576 } else print "Inactive"}')"
     fi
 
     # 6. Real Disk usage
     DISK_STR="N/A"; DISK_PCT=0
     if command -v df >/dev/null 2>&1; then
-        read -r _ _ du _ dp _ <<< "$(df -h / 2>/dev/null | awk 'NR==2 {print $1, $2, $3, $4, $5, $6}')"
-        dt="$(df -h / 2>/dev/null | awk 'NR==2 {print $2}')"
+        read -r du dt dp <<< "$(df -h / 2>/dev/null | awk 'NR==2 {print $3, $2, $5}')"
         DISK_STR="${du:-?}/${dt:-?}"
         DISK_PCT="${dp%\%}"
         [[ "${DISK_PCT}" =~ ^[0-9]+$ ]] || DISK_PCT=0
     fi
 
-    # 7. Real Throttling & GPU clock (vcgencmd if present)
-    THROTTLE_STR="vcgencmd unavailable"
-    GPU_STR="VideoCore IV (vc4-kms-v3d)"
+    # 7. Real Throttling & GPU clock
+    THROTTLE_STR="n/a"
+    GPU_STR="vc4-kms-v3d"
     if command -v vcgencmd >/dev/null 2>&1; then
         THROTTLE_RAW="$(vcgencmd get_throttled 2>/dev/null || echo "")"
         if [ -n "${THROTTLE_RAW}" ]; then
             THROTTLE_HEX="${THROTTLE_RAW#*=}"
-            if [ "${THROTTLE_HEX}" = "0x0" ]; then
-                THROTTLE_STR="0x0 (No throttle / No undervolt)"
-            else
-                THROTTLE_STR="${THROTTLE_HEX} (Check power/cooling!)"
-            fi
+            if [ "${THROTTLE_HEX}" = "0x0" ]; then THROTTLE_STR="0x0 (OK)"
+            else THROTTLE_STR="${THROTTLE_HEX} (WARN)"; fi
         fi
         GCLK="$(vcgencmd measure_clock core 2>/dev/null | cut -d= -f2 || echo "")"
         if [[ "${GCLK}" =~ ^[0-9]+$ ]] && (( GCLK > 0 )); then
-            GPU_STR="$(( GCLK / 1000000 )) MHz core (vc4-kms-v3d)"
+            GPU_STR="$(( GCLK / 1000000 ))MHz vc4"
         fi
     fi
 
-    # 8. Real Doctor watchdog status
-    if pgrep -f -- 'neuxon-doctor --daemon' >/dev/null 2>&1; then
-        DOC_STR="NeuxonDoctor: ACTIVE"
+    DOC_STR="Doctor: IDLE"
+    pgrep -f -- 'neuxon-doctor --daemon' >/dev/null 2>&1 && DOC_STR="Doctor: OK"
+
+    rows=()
+    if (( inner >= 44 )); then
+        rows+=("Temp : ${TEMP_C} $(render_bar ${TEMP_PCT} ${bar_w}) ${TEMP_PCT}% [${TEMP_TAG}]")
+        rows+=("CPU  : $(printf '%3d' ${cpu_pct})% $(render_bar ${cpu_pct} ${bar_w}) ${FREQ_MHZ} (${GOV})")
+        rows+=("RAM  : ${RAM_USED}/${RAM_TOTAL}M $(render_bar ${RAM_PCT} ${bar_w}) ${RAM_PCT}%")
+        rows+=("ZRAM : ${ZRAM_STR}")
+        rows+=("Disk : ${DISK_STR} $(render_bar ${DISK_PCT} ${bar_w}) ${DISK_PCT}%")
+        rows+=("Pwr  : ${THROTTLE_STR}")
+        rows+=("GPU  : ${GPU_STR}")
     else
-        DOC_STR="NeuxonDoctor: STANDBY"
+        rows+=("T ${TEMP_C} [${TEMP_TAG}] $(render_bar ${TEMP_PCT} ${bar_w})")
+        rows+=("C $(printf '%2d' ${cpu_pct})% ${FREQ_MHZ} $(render_bar ${cpu_pct} ${bar_w})")
+        rows+=("M ${RAM_USED}/${RAM_TOTAL}M $(render_bar ${RAM_PCT} ${bar_w})")
+        rows+=("Z ${ZRAM_STR}")
+        rows+=("/ ${DISK_STR} (${DISK_PCT}%)")
+        rows+=("P ${THROTTLE_STR} | ${GPU_STR}")
     fi
 
+    title="HARDWARE & THERMAL TELEMETRY"
+    (( inner < 30 )) && title="HARDWARE TELEMETRY"
+
+    max_rows=$(( lines - 5 ))
+    (( max_rows < 2 )) && max_rows=2
+
     printf '\033[H'
-    printf '┌────────────────────────────────────────────────────────┐\033[K\n'
-    printf '│  %-52.52s  │\033[K\n' "NEUXON OS v5.2 // LIVE HARDWARE & THERMAL TELEMETRY"
-    printf '├────────────────────────────────────────────────────────┤\033[K\n'
-    printf '│  %-52.52s  │\033[K\n' "SoC Temp : ${TEMP_C} $(render_bar ${TEMP_PCT}) ${TEMP_PCT}% [${TEMP_TAG}]"
-    printf '│  %-52.52s  │\033[K\n' "CPU Load : ${cpu_pct}%   $(render_bar ${cpu_pct}) ${FREQ_MHZ} (${GOV})"
-    printf '│  %-52.52s  │\033[K\n' "RAM Used : ${RAM_USED}/${RAM_TOTAL}M $(render_bar ${RAM_PCT}) ${RAM_PCT}%"
-    printf '│  %-52.52s  │\033[K\n' "ZRAM     : ${ZRAM_STR}"
-    printf '│  %-52.52s  │\033[K\n' "Rootfs / : ${DISK_STR} $(render_bar ${DISK_PCT}) ${DISK_PCT}%"
-    printf '│  %-52.52s  │\033[K\n' "Throttle : ${THROTTLE_STR}"
-    printf '│  %-52.52s  │\033[K\n' "GPU Core : ${GPU_STR}"
-    printf '└────────────────────────────────────────────────────────┘\033[K\n'
-    printf ' [ %s | %s ]\033[K\n' "${DOC_STR}" "$(uptime -p 2>/dev/null || echo 'up')"
+    printf '┌%s┐\033[K\n' "${border}"
+    printf "│ %-${inner}.${inner}s │\033[K\n" "${title}"
+    printf '├%s┤\033[K\n' "${border}"
+    shown=0
+    for r in "${rows[@]}"; do
+        (( shown >= max_rows )) && break
+        printf "│ %-${inner}.${inner}s │\033[K\n" "${r}"
+        shown=$(( shown + 1 ))
+    done
+    printf '└%s┘\033[K\n' "${border}"
+    if (( lines >= shown + 5 )); then
+        printf " %-${inner}.${inner}s\033[K" "${DOC_STR} | $(uptime -p 2>/dev/null | sed 's/^up //' || echo 'up')"
+    fi
     sleep 2
 done

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.2 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
+# Neuxon OS v5.3 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
 # Modes:
 #   --boot-check      : Silent pre-flight repair before compositor start
 #   --daemon          : Runtime watchdog supervising bars, audio & 6 widgets
@@ -217,7 +217,7 @@ repair_assets() {
     local notes_file="${USER_HOME}/.local/share/neuxon/notes.txt"
     if [ ! -f "${notes_file}" ]; then
         cat > "${notes_file}" << 'EOF'
-=== NEUXON OS v5.2 // QUICK SHORTCUTS & NOTES ===
+=== NEUXON OS v5.3 // QUICK SHORTCUTS & NOTES ===
 * Win+Space / Win+S  : Searchable Start Menu (Fuzzel)
 * Alt+Tab            : Visual Window Switcher
 * Win+D              : Toggle Show Desktop
@@ -281,29 +281,38 @@ hide_widgets() {
 spawn_missing_widgets() {
     [ -f "${HIDDEN_FLAG}" ] && return 0
 
+    local wmode="full6" wf_font="JetBrains Mono:size=9.5" wf_pad="6x6"
+    if [ -x /usr/local/bin/neuxon-layout ]; then
+        wmode="$(/usr/local/bin/neuxon-layout --mode 2>/dev/null || echo full6)"
+        wf_font="$(/usr/local/bin/neuxon-layout --font 2>/dev/null || echo "${wf_font}")"
+        wf_pad="$(/usr/local/bin/neuxon-layout --pad 2>/dev/null || echo "${wf_pad}")"
+    fi
+
     if ! pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
         /usr/local/bin/neuxon-btop-widget >/dev/null 2>&1 &
         log_heal "Supervised relaunch: neuxon-btop"
     fi
-    if ! pgrep -f -- '--app-id=neuxon-sysinfo([[:space:]]|$)' >/dev/null 2>&1; then
-        foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget >/dev/null 2>&1 &
-        log_heal "Supervised relaunch: neuxon-sysinfo"
-    fi
     if ! pgrep -f -- '--app-id=neuxon-telemetry([[:space:]]|$)' >/dev/null 2>&1; then
-        foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget >/dev/null 2>&1 &
+        foot -f "${wf_font}" -o "main.pad=${wf_pad}" --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget >/dev/null 2>&1 &
         log_heal "Supervised relaunch: neuxon-telemetry"
     fi
     if ! pgrep -f -- '--app-id=neuxon-net([[:space:]]|$)' >/dev/null 2>&1; then
-        foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget >/dev/null 2>&1 &
+        foot -f "${wf_font}" -o "main.pad=${wf_pad}" --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget >/dev/null 2>&1 &
         log_heal "Supervised relaunch: neuxon-net"
     fi
-    if ! pgrep -f -- '--app-id=neuxon-notes([[:space:]]|$)' >/dev/null 2>&1; then
-        foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget >/dev/null 2>&1 &
-        log_heal "Supervised relaunch: neuxon-notes"
-    fi
-    if ! pgrep -f -- '--app-id=neuxon-matrix([[:space:]]|$)' >/dev/null 2>&1; then
-        foot --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget >/dev/null 2>&1 &
-        log_heal "Supervised relaunch: neuxon-matrix"
+    if [ "${wmode}" = "full6" ]; then
+        if ! pgrep -f -- '--app-id=neuxon-sysinfo([[:space:]]|$)' >/dev/null 2>&1; then
+            foot -f "${wf_font}" -o "main.pad=${wf_pad}" --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget >/dev/null 2>&1 &
+            log_heal "Supervised relaunch: neuxon-sysinfo"
+        fi
+        if ! pgrep -f -- '--app-id=neuxon-notes([[:space:]]|$)' >/dev/null 2>&1; then
+            foot -f "${wf_font}" -o "main.pad=${wf_pad}" --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget >/dev/null 2>&1 &
+            log_heal "Supervised relaunch: neuxon-notes"
+        fi
+        if ! pgrep -f -- '--app-id=neuxon-matrix([[:space:]]|$)' >/dev/null 2>&1; then
+            foot -f "${wf_font}" -o "main.pad=${wf_pad}" --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget >/dev/null 2>&1 &
+            log_heal "Supervised relaunch: neuxon-matrix"
+        fi
     fi
 }
 
@@ -361,7 +370,7 @@ daemon_mode() {
 # ----------------------------------------------------------------------------
 print_report() {
     echo "========================================================================"
-    echo "  NEUXON OS v5.2 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
+    echo "  NEUXON OS v5.3 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
     echo "========================================================================"
 
     check_line() {

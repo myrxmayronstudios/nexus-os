@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS v5.2 - Responsive Desktop Widget Layout Adapter
-Gives the RIGHT-SIDE Notes widget generous, comfortable space at EVERY
-resolution (1080p down to 800x480) instead of crushing it into a tiny box!
+Neuxon OS v5.3 - Responsive Desktop Widget Layout & Font Adapter
+Computes non-overlapping widget geometry AND optimal foot font/padding
+for ANY display from 640x480 / 800x480 up to 1920x1080+.
+Modes:
+  full6    (>= 1200x680): All 6 widgets cleanly sized (btop >= 98x29, huge right Notes!)
+  compact3 (<  1200x680): Clean 3-widget cockpit (btop left 63% + telemetry + net right)
 """
 import os
 import re
@@ -20,25 +23,53 @@ def detect_resolution():
     except Exception:
         return None
     m = re.search(r"(\d+)x(\d+)\s+px[^\n]*\(current\)", out)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    m = re.search(r"(\d+)x(\d+)\s+px", out)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    return None
+    if not m:
+        m = re.search(r"(\d+)x(\d+)\s+px", out)
+    if not m:
+        return None
+    w, h = int(m.group(1)), int(m.group(2))
+    # Divide by Wayland output scale if present so we place widgets in logical px
+    sm = re.search(r"Scale:\s*([0-9]+(?:\.[0-9]+)?)", out)
+    if sm:
+        try:
+            scale = float(sm.group(1))
+            if scale >= 1.0 and scale <= 4.0:
+                w = int(round(w / scale))
+                h = int(round(h / scale))
+        except Exception:
+            pass
+    return w, h
+
+
+def widget_profile(width, height):
+    """Return (mode, foot_font, foot_pad) tuned so btop fits >=80x24 whenever possible."""
+    if width >= 1700 and height >= 950:
+        return ("full6", "JetBrains Mono:size=9.5", "6x6")
+    if width >= 1200 and height >= 680:
+        return ("full6", "JetBrains Mono:size=8", "4x4")
+    if width >= 760 and height >= 460:
+        return ("compact3", "JetBrains Mono:size=7", "2x2")
+    return ("compact3", "JetBrains Mono:size=6", "2x2")
+
+
+def active_widgets_for(width, height):
+    mode, _, _ = widget_profile(width, height)
+    if mode == "full6":
+        return ("neuxon-sysinfo", "neuxon-telemetry", "neuxon-net", "neuxon-btop", "neuxon-notes", "neuxon-matrix")
+    return ("neuxon-btop", "neuxon-telemetry", "neuxon-net")
 
 
 def compute_layout(width, height):
-    """Compute spacious, non-overlapping widget rectangles inside safe margins."""
-    top = 34 + 10
-    bottom = 56 + 8
-    margin = 12
-    gap = 12
-    usable_w = max(400, width - 2 * margin)
-    usable_h = max(300, height - top - bottom)
+    """Compute spacious, non-overlapping active widget rects inside safe bar/dock margins."""
+    top = 34 + 8
+    bottom = 54 + 6
+    margin = 10 if width < 1200 else 12
+    gap = 8 if width < 1200 else 12
+    usable_w = max(320, width - 2 * margin)
+    usable_h = max(240, height - top - bottom)
 
     if width >= 1700 and height >= 950:
-        # 1080p Mission Control — btop gets full 98 cols (802px) & right-side Notes is HUGE (590 x 720)!
+        # 1080p Mission Control — btop gets 101x41 (802x720) & right-side Notes is HUGE (590x720)!
         col_l = 480
         col_r = 590
         col_c = usable_w - col_l - col_r - 2 * gap
@@ -56,7 +87,7 @@ def compute_layout(width, height):
         }
 
     if width >= 1200 and height >= 680:
-        # 1280x720 / 1366x768 / 1600x900 — spacious 2-col top (btop >=86 cols + LARGE 43% right Notes!)
+        # 1280x720 / 1366x768 / 1600x900 — 8pt font: btop is >=105x29 & Notes is >=541x429!
         col_l = int(usable_w * 0.56)
         col_r = usable_w - col_l - gap
         row_b = max(168, int(usable_h * 0.28))
@@ -74,20 +105,24 @@ def compute_layout(width, height):
             "neuxon-matrix":    (margin + col_l + gap + bot_r1 + gap, top + row_t + gap, bot_r2, row_b),
         }
 
-    # Ultra-compact (1024x768, 800x480): balanced 2-column with tall right Notes!
-    col_l = int(usable_w * 0.56)
+    # Compact cockpit (<1200x680, e.g. 1024x768, 800x600, 800x480, 720x480, 640x480)
+    # Only 3 active boot widgets so EVERY widget is crisp & readable (zero 4-line slivers!)
+    col_l = int(usable_w * 0.63)
     col_r = usable_w - col_l - gap
-    row_b = max(110, int(usable_h * 0.28))
-    row_t = usable_h - row_b - gap
-    sys_h = int(row_t * 0.46)
-    tel_h = row_t - sys_h - gap
+    tel_h = int((usable_h - gap) * 0.54)
+    net_h = usable_h - gap - tel_h
+    # Manual fallback rules for the 3 optional widgets when launched interactively
+    man_w = min(usable_w - 40, 560)
+    man_h = min(usable_h - 30, 340)
+    man_x = margin + (usable_w - man_w) // 2
+    man_y = top + (usable_h - man_h) // 2
     return {
-        "neuxon-sysinfo":   (margin, top + row_t + gap, int(col_l * 0.50), row_b),
-        "neuxon-telemetry": (margin + int(col_l * 0.50) + gap, top + row_t + gap, col_l - int(col_l * 0.50) - gap, row_b),
-        "neuxon-btop":      (margin, top, col_l, row_t),
-        "neuxon-notes":     (margin + col_l + gap, top, col_r, row_t),
-        "neuxon-net":       (margin + col_l + gap, top + row_t + gap, col_r, int(row_b * 0.52)),
-        "neuxon-matrix":    (margin + col_l + gap, top + row_t + gap + int(row_b * 0.52) + gap, col_r, row_b - int(row_b * 0.52) - gap),
+        "neuxon-btop":      (margin, top, col_l, usable_h),
+        "neuxon-telemetry": (margin + col_l + gap, top, col_r, tel_h),
+        "neuxon-net":       (margin + col_l + gap, top + tel_h + gap, col_r, net_h),
+        "neuxon-notes":     (man_x, man_y, man_w, man_h),
+        "neuxon-sysinfo":   (man_x, man_y, man_w, man_h),
+        "neuxon-matrix":    (man_x, man_y, man_w, man_h),
     }
 
 
@@ -128,6 +163,20 @@ def apply_layout(rc_path, width, height):
 
 
 def main():
+    # Helper query flags for shell launchers
+    if len(sys.argv) >= 2 and sys.argv[1] in ("--mode", "--font", "--pad", "--resolution"):
+        res = detect_resolution() or (1920, 1080)
+        mode, font, pad = widget_profile(res[0], res[1])
+        if sys.argv[1] == "--mode":
+            print(mode)
+        elif sys.argv[1] == "--font":
+            print(font)
+        elif sys.argv[1] == "--pad":
+            print(pad)
+        elif sys.argv[1] == "--resolution":
+            print(f"{res[0]}x{res[1]}")
+        return 0
+
     if len(sys.argv) == 3 and sys.argv[1].isdigit() and sys.argv[2].isdigit():
         w, h = int(sys.argv[1]), int(sys.argv[2])
     else:
@@ -138,7 +187,8 @@ def main():
         w, h = res
 
     if apply_layout(RC_PATH, w, h):
-        print(f"[neuxon-layout] Adapted widget layout for {w}x{h} -> reconfiguring labwc.")
+        mode, font, _ = widget_profile(w, h)
+        print(f"[neuxon-layout] Adapted widget layout ({mode}, {font}) for {w}x{h} -> reconfiguring labwc.")
         subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         print(f"[neuxon-layout] Layout already optimal for {w}x{h}.")

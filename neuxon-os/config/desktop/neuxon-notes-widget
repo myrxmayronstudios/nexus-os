@@ -35,14 +35,26 @@ EOF
 fi
 
 USER_MICRO_DIR="${HOME}/.config/micro"
-mkdir -p "${USER_MICRO_DIR}"
+mkdir -p "${USER_MICRO_DIR}/colorschemes"
+if [ ! -f "${USER_MICRO_DIR}/colorschemes/neuxon.micro" ]; then
+    cat > "${USER_MICRO_DIR}/colorschemes/neuxon.micro" << 'EOF'
+color-link default "#f1f5f9"
+color-link comment "#64748b"
+color-link statusline "#94a3b8,#0e1218"
+color-link tabbar "#94a3b8,#0a0d12"
+color-link cursor-line "#12161e"
+color-link selection "#050608,#cbd5e1"
+color-link divider "#2a3344,#0a0d12"
+EOF
+fi
 if [ ! -f "${USER_MICRO_DIR}/settings.json" ]; then
     cat > "${USER_MICRO_DIR}/settings.json" << 'EOF'
 {
-    "colorscheme": "simple",
+    "colorscheme": "neuxon",
     "cursorline": true,
     "mouse": true,
     "autosave": 1,
+    "softwrap": true,
     "scrollbar": false,
     "statusline": true
 }
@@ -53,7 +65,7 @@ clear
 if command -v micro >/dev/null 2>&1; then
     exec micro "${NOTES_FILE}"
 elif command -v nano >/dev/null 2>&1; then
-    exec nano -m "${NOTES_FILE}"
+    exec nano -m --softwrap "${NOTES_FILE}"
 elif command -v hx >/dev/null 2>&1; then
     exec hx "${NOTES_FILE}"
 else

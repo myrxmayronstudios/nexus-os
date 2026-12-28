@@ -1,4 +1,4 @@
-# Neuxon OS v5.1 - Bottom (btm) Monochrome Configuration
+# Neuxon OS v5.3 - Bottom (btm) Monochrome Configuration
 [flags]
 rate = "1500ms"
 basic = false
@@ -10,12 +10,12 @@ dot_marker = true
 [colors]
 table_header_color = "white"
 all_cpu_color = "white"
-avg_cpu_color = "gray"
-cpu_core_colors = ["gray", "light gray", "white", "dark gray"]
+avg_cpu_color = "#94A3B8"
+cpu_core_colors = ["#94A3B8", "#CBD5E1", "#FFFFFF", "#64748B"]
 ram_color = "white"
-swap_color = "gray"
+swap_color = "#94A3B8"
 rx_color = "white"
-tx_color = "gray"
+tx_color = "#94A3B8"
 widget_title_color = "white"
 border_color = "#2A3344"
 highlighted_border_color = "#CBD5E1"

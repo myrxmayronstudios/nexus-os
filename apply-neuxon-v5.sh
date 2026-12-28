@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.2 — Master In-Place Flagship Deployment & Patch Engine
+# Neuxon OS v5.3 — Master In-Place Flagship Deployment & Patch Engine
 # Platform: Raspberry Pi 3B+ (ARM64, Cortex-A53, VideoCore IV vc4-kms-v3d)
 # Usage: sudo bash apply-neuxon-v5.sh
 # ============================================================================
@@ -14,7 +14,7 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 echo -e "${BOLD}${CYAN}╔════════════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║     NEUXON OS v5.2 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
+echo -e "${BOLD}${CYAN}║     NEUXON OS v5.3 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
 echo -e "${BOLD}${CYAN}╚════════════════════════════════════════════════════════════════════════╝${NC}"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -71,7 +71,7 @@ fi
 echo -e "${BLUE}[ 3/7 ] Deploying Obsidian Configs, Theme, Portals & MIME Defaults...${NC}"
 for target_base in "${TARGET_HOME}/.config" "/etc/skel/.config" "/etc/xdg"; do
     mkdir -p "${target_base}"
-    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock xdg-desktop-portal; do
+    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock bottom micro xdg-desktop-portal; do
         if [ -d "${CONFIG_DIR}/${mod}" ]; then
             mkdir -p "${target_base}/${mod}"
             cp -r "${CONFIG_DIR}/${mod}"/* "${target_base}/${mod}/"
@@ -195,7 +195,7 @@ fi
 
 echo ""
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
-echo -e "${BOLD}${GREEN}             NEUXON OS v5.2 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
+echo -e "${BOLD}${GREEN}             NEUXON OS v5.3 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
 [ $RC_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc rc.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc rc.xml"
 [ $MENU_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc menu.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc menu.xml"

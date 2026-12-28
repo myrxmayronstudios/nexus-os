@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.2 - Live System Journal & Activity Stream Widget (100% Real)
+# Neuxon OS v5.3 - Live System Journal & Activity Stream Widget (100% Real)
 # Uses journalctl (works for non-root!), falls back to dmesg or heal log.
-# Dynamically adapts width to terminal columns with zero fake stats.
+# Dynamically adapts BOTH width and height to terminal columns/rows.
 # ============================================================================
 set -u
 
@@ -15,7 +15,11 @@ prev_ts=0
 
 while true; do
     cols="$(tput cols 2>/dev/null || echo 100)"
-    (( cols < 40 )) && cols=40
+    lines="$(tput lines 2>/dev/null || echo 13)"
+    (( cols < 24 )) && cols=24
+    max_rows=$(( lines - 5 ))
+    (( max_rows < 1 )) && max_rows=1
+    (( max_rows > 8 )) && max_rows=8
     inner=$(( cols - 4 ))
     border="$(printf '═%.0s' $(seq 1 $(( cols - 2 ))))"
     now_ts="$(date +%s)"
@@ -30,38 +34,42 @@ while true; do
     prev_ctxt=${cur_ctxt}; prev_ts=${now_ts}
     load_avg="$(awk '{print $1 " " $2 " " $3}' /proc/loadavg 2>/dev/null || echo "0 0 0")"
 
-    # Fetch 7 real recent log lines
+    # Fetch real recent log lines matching pane height
     LOG_LINES=""
     if command -v journalctl >/dev/null 2>&1; then
-        LOG_LINES="$(journalctl -n 7 --no-pager -o short-monotonic 2>/dev/null || true)"
+        LOG_LINES="$(journalctl -n "${max_rows}" --no-pager -o short-monotonic 2>/dev/null || true)"
     fi
     if [ -z "${LOG_LINES}" ] && command -v dmesg >/dev/null 2>&1; then
-        LOG_LINES="$(dmesg -T 2>/dev/null | tail -n 7 || true)"
+        LOG_LINES="$(dmesg -T 2>/dev/null | tail -n "${max_rows}" || true)"
     fi
     if [ -z "${LOG_LINES}" ] && [ -f /tmp/neuxon-heal.log ]; then
-        LOG_LINES="$(tail -n 7 /tmp/neuxon-heal.log 2>/dev/null || true)"
+        LOG_LINES="$(tail -n "${max_rows}" /tmp/neuxon-heal.log 2>/dev/null || true)"
     fi
     if [ -z "${LOG_LINES}" ]; then
-        LOG_LINES="$(date '+%H:%M:%S') [info] System running normally (no recent warnings)"
+        LOG_LINES="$(date '+%H:%M:%S') [info] System running normally"
     fi
+
+    title="NEUXON SYSTEM JOURNAL & KERNEL STREAM"
+    (( inner < 38 )) && title="SYSTEM JOURNAL"
 
     printf '\033[H'
     printf '╔%s╗\033[K\n' "${border}"
-    printf "║ %-${inner}.${inner}s ║\033[K\n" "NEUXON SYSTEM JOURNAL & KERNEL ACTIVITY STREAM"
+    printf "║ %-${inner}.${inner}s ║\033[K\n" "${title}"
     printf '╠%s╣\033[K\n' "${border}"
 
     count=0
     while IFS= read -r line; do
+        (( count >= max_rows )) && break
         printf "║ %-${inner}.${inner}s ║\033[K\n" "${line}"
         count=$(( count + 1 ))
     done <<< "${LOG_LINES}"
-    while (( count < 7 )); do
+    while (( count < max_rows )); do
         printf "║ %-${inner}.${inner}s ║\033[K\n" ""
         count=$(( count + 1 ))
     done
 
     printf '╚%s╝\033[K\n' "${border}"
-    printf " Load: %s  |  Context switches: %d/s  |  [c] clear  [r] refresh  [q] close\033[K\n" "${load_avg}" "${ctxt_rate}"
+    printf " %-${inner}.${inner}s\033[K" "Load: ${load_avg} | CS:${ctxt_rate}/s | [c]lr [q]uit"
 
     read -r -n 1 -t 2 key || true
     case "${key:-}" in

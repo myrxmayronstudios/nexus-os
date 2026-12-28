@@ -155,11 +155,11 @@ if [ -d "${CONFIG_DIR}/desktop/btop" ]; then
 fi
 
 # micro
-if [ -f "${CONFIG_DIR}/desktop/micro/settings.json" ]; then
+if [ -d "${CONFIG_DIR}/desktop/micro" ]; then
     mkdir -p /home/neuxon/.config/micro /etc/skel/.config/micro
-    cp "${CONFIG_DIR}/desktop/micro/settings.json" /home/neuxon/.config/micro/settings.json
-    cp "${CONFIG_DIR}/desktop/micro/settings.json" /etc/skel/.config/micro/settings.json
-    echo "[STAGE-04]   Installed micro editor monochrome settings"
+    cp -r "${CONFIG_DIR}/desktop/micro"/* /home/neuxon/.config/micro/
+    cp -r "${CONFIG_DIR}/desktop/micro"/* /etc/skel/.config/micro/
+    echo "[STAGE-04]   Installed micro editor monochrome settings & colorscheme"
 fi
 
 # yazi

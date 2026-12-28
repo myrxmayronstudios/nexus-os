@@ -51,8 +51,17 @@ if ! flock -n "$LOCKFILE_FLOAT" true 2>/dev/null || pgrep -f -- '--app-id=neuxon
     exit 0
 fi
 
-# Launch movable floating btop window with server titlebar
+# Launch movable floating btop window with server titlebar & adaptive font
+WF_FONT="JetBrains Mono:size=9.5"
+WF_PAD="6x6"
+if [ -x /usr/local/bin/neuxon-layout ]; then
+    WF_FONT="$(/usr/local/bin/neuxon-layout --font 2>/dev/null || echo "$WF_FONT")"
+    WF_PAD="$(/usr/local/bin/neuxon-layout --pad 2>/dev/null || echo "$WF_PAD")"
+fi
+
 exec foot \
+    -f "${WF_FONT}" \
+    -o "main.pad=${WF_PAD}" \
     --app-id=neuxon-btop-float \
     --title="Neuxon System Monitor (btop)" \
     --window-size-chars=100x32 \

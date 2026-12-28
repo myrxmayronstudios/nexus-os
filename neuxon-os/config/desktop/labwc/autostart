@@ -43,6 +43,7 @@ fi
 # --- 6. Adapt desktop widget geometry to actual screen resolution ---
 if [ -x /usr/local/bin/neuxon-layout ]; then
     /usr/local/bin/neuxon-layout >/tmp/neuxon-layout.log 2>&1 || true
+    sleep 0.25
 fi
 
 # --- 7. Cursor & GTK dark mode preference ---
@@ -121,21 +122,34 @@ if [ -x /usr/local/bin/neuxon-idle ]; then
     /usr/local/bin/neuxon-idle >/tmp/neuxon-idle.log 2>&1 &
 fi
 
-# --- 14. Launch Desktop Telemetry Widgets (unless user hid them) ---
+# --- 14. Launch Adaptive Desktop Telemetry Widgets (unless user hid them) ---
 if [ ! -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-widgets-hidden" ]; then
+    WIDGET_MODE="full6"
+    WF_FONT="JetBrains Mono:size=9.5"
+    WF_PAD="6x6"
+    if [ -x /usr/local/bin/neuxon-layout ]; then
+        WIDGET_MODE="$(/usr/local/bin/neuxon-layout --mode 2>/dev/null || echo full6)"
+        WF_FONT="$(/usr/local/bin/neuxon-layout --font 2>/dev/null || echo "${WF_FONT}")"
+        WF_PAD="$(/usr/local/bin/neuxon-layout --pad 2>/dev/null || echo "${WF_PAD}")"
+    fi
+
     if [ -x /usr/local/bin/neuxon-btop-widget ]; then
         /usr/local/bin/neuxon-btop-widget &
     fi
     sleep 0.15
-    foot --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
+    foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget &
     sleep 0.1
-    foot --app-id=neuxon-telemetry --title="[ 03 // LIVE HARDWARE & THERMAL TELEMETRY ]" -e /usr/local/bin/neuxon-telemetry-widget &
-    sleep 0.1
-    foot --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
-    sleep 0.1
-    foot --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget &
-    sleep 0.1
-    foot --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget &
+    foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
+
+    # Full 6-widget Mission Control only on >= 1200x680 (keeps compact displays clean & legible!)
+    if [ "${WIDGET_MODE}" = "full6" ]; then
+        sleep 0.1
+        foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
+        sleep 0.1
+        foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-notes --title="[ 05 // NEUXON VFS SCRATCHPAD & MEMO ]" -e /usr/local/bin/neuxon-notes-widget &
+        sleep 0.1
+        foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-matrix --title="[ 06 // SYSTEM JOURNAL & RING STREAM ]" -e /usr/local/bin/neuxon-matrix-widget &
+    fi
 fi
 
 # --- 15. Start Autonomous Self-Healing Watchdog ---

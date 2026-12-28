@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Embedded Live btop Desktop Widget Runner
-# Fixes FD inheritance deadlock & invalid `flock 200 cmd` syntax!
+# Neuxon OS v5.3 - Embedded Live btop Desktop Widget Runner
+# Dynamically scales foot font to fit >=80x24 even on 800x480 screens, AND
+# falls back to a crisp real-time compact monitor if resized below 80x24 so
+# "Terminal size too small" NEVER ruins the desktop!
 # Strictly max 1 fixed desktop widget instance (app-id: neuxon-btop).
 # ============================================================================
 set -u
@@ -12,7 +14,6 @@ find_btop_real() {
     local b
     for b in /usr/bin/btop.real /usr/local/bin/btop.real /usr/bin/btop; do
         if [ -x "$b" ] && [ ! -L "$b" ]; then
-            # Avoid picking up our own bash wrapper script
             if ! head -c 2 "$b" 2>/dev/null | grep -q '^#!'; then
                 echo "$b"
                 return 0
@@ -28,26 +29,146 @@ if [ -z "$BTOP_BIN" ]; then
     exit 1
 fi
 
-# Inner mode: executed inside the foot widget terminal.
-# Uses path-based flock (NEVER numeric fd with a command!) so the lock is held
-# strictly for the lifetime of the btop process inside foot.
+render_bar() {
+    local pct="${1:-0}" width="${2:-10}"
+    (( width < 4 )) && return 0
+    (( pct < 0 )) && pct=0
+    (( pct > 100 )) && pct=100
+    local filled=$(( pct * width / 100 ))
+    local empty=$(( width - filled ))
+    local bar="" i
+    for ((i=0; i<filled; i++)); do bar+="█"; done
+    for ((i=0; i<empty; i++)); do bar+="░"; done
+    printf '%s' "${bar}"
+}
+
+run_compact_monitor() {
+    trap "tput cnorm 2>/dev/null || true; exit 0" SIGINT SIGTERM EXIT
+    tput civis 2>/dev/null || true
+    clear
+    local prev_total=0 prev_idle=0
+    while true; do
+        local cols lines
+        cols="$(tput cols 2>/dev/null || echo 46)"
+        lines="$(tput lines 2>/dev/null || echo 12)"
+
+        # Auto-upgrade straight into full btop if window becomes >= 80x24
+        if (( cols >= 80 && lines >= 24 )); then
+            tput cnorm 2>/dev/null || true
+            exec "$BTOP_BIN" --utf-force "$@"
+        fi
+
+        local inner=$(( cols - 4 ))
+        (( inner < 18 )) && inner=18
+        local border
+        border="$(printf '─%.0s' $(seq 1 $(( inner + 2 ))))"
+
+        local cpu_pct=0 u n s id io irq sirq st
+        if read -r _ u n s id io irq sirq st _ _ < /proc/stat 2>/dev/null; then
+            local idle=$(( id + io ))
+            local total=$(( u + n + s + id + io + irq + sirq + st ))
+            if (( prev_total > 0 && total > prev_total )); then
+                cpu_pct=$(( ( (total - prev_total) - (idle - prev_idle) ) * 100 / (total - prev_total) ))
+            fi
+            prev_total=$total; prev_idle=$idle
+        fi
+
+        local temp_c="n/a"
+        if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+            local tr
+            tr="$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0)"
+            (( tr > 0 )) && temp_c="$(awk -v t="$tr" 'BEGIN {printf "%.0f°C", t/1000}')"
+        fi
+
+        local ram_used=0 ram_total=1 ram_pct=0
+        if [ -r /proc/meminfo ]; then
+            local mt ma
+            mt="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+            ma="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+            ram_total=$(( mt / 1024 ))
+            ram_used=$(( (mt - ma) / 1024 ))
+            (( mt > 0 )) && ram_pct=$(( (mt - ma) * 100 / mt ))
+        fi
+
+        local bar_w=10
+        (( inner < 36 )) && bar_w=6
+        (( inner < 26 )) && bar_w=0
+
+        printf '\033[H'
+        printf '┌%s┐\033[K\n' "$border"
+        printf "│ %-${inner}.${inner}s │\033[K\n" "NEUXON LIVE MONITOR (${cols}x${lines})"
+        printf '├%s┤\033[K\n' "$border"
+        if (( bar_w > 0 )); then
+            printf "│ %-${inner}.${inner}s │\033[K\n" "CPU $(printf '%3d' "$cpu_pct")% [$(render_bar "$cpu_pct" "$bar_w")] ${temp_c}"
+            printf "│ %-${inner}.${inner}s │\033[K\n" "RAM $(printf '%3d' "$ram_pct")% [$(render_bar "$ram_pct" "$bar_w")] ${ram_used}/${ram_total}M"
+        else
+            printf "│ %-${inner}.${inner}s │\033[K\n" "CPU ${cpu_pct}% | ${temp_c}"
+            printf "│ %-${inner}.${inner}s │\033[K\n" "RAM ${ram_used}/${ram_total}M (${ram_pct}%)"
+        fi
+
+        local proc_rows=$(( lines - 7 ))
+        if (( proc_rows >= 1 )); then
+            (( proc_rows > 12 )) && proc_rows=12
+            printf '├%s┤\033[K\n' "$border"
+            local line
+            while IFS= read -r line; do
+                printf "│ %-${inner}.${inner}s │\033[K\n" "$line"
+            done < <(ps -eo pid,pcpu,pmem,comm --sort=-pcpu --no-headers 2>/dev/null | head -n "$proc_rows" | awk '{printf "%5s %4.1f%% %4.1f%% %s\n", $1, $2, $3, $4}')
+        fi
+
+        printf '└%s┘\033[K\n' "$border"
+        printf " %-${inner}.${inner}s\033[K" "[f] Full btop  [r] Retry  [q] Close"
+
+        local key=""
+        read -r -n 1 -t 1.5 key || true
+        case "$key" in
+            q|Q) break ;;
+            f|F) /usr/local/bin/neuxon-btop-open >/dev/null 2>&1 & ;;
+            r|R)
+                if (( $(tput cols 2>/dev/null || echo 0) >= 80 && $(tput lines 2>/dev/null || echo 0) >= 24 )); then
+                    tput cnorm 2>/dev/null || true
+                    exec "$BTOP_BIN" --utf-force "$@"
+                fi
+                ;;
+        esac
+    done
+}
+
+# Inner mode: executed inside the foot widget terminal
 if [ "${1:-}" = "--inner" ]; then
     shift
-    exec flock -n "$LOCKFILE" "$BTOP_BIN" --utf-force "$@"
+    # Give labwc a moment to apply windowRule ResizeTo before reading terminal size
+    sleep 0.25
+    cols="$(tput cols 2>/dev/null || echo 80)"
+    lines="$(tput lines 2>/dev/null || echo 24)"
+    if (( cols >= 80 && lines >= 24 )); then
+        exec flock -n "$LOCKFILE" "$BTOP_BIN" --utf-force "$@"
+    fi
+    if ! flock -n "$LOCKFILE" true 2>/dev/null; then
+        exit 0
+    fi
+    run_compact_monitor "$@"
+    exit 0
 fi
 
 # Check whether the widget lock is already held WITHOUT leaking the FD into foot
 if ! flock -n "$LOCKFILE" true 2>/dev/null; then
     exit 0
 fi
-
-# Also double-check exact app-id (anchored so neuxon-btop-float does NOT match!)
 if pgrep -f -- '--app-id=neuxon-btop([[:space:]]|$)' >/dev/null 2>&1; then
     exit 0
 fi
 
-# Launch the embedded desktop widget cleanly with zero inherited lock FD
+WF_FONT="JetBrains Mono:size=9"
+WF_PAD="4x4"
+if [ -x /usr/local/bin/neuxon-layout ]; then
+    WF_FONT="$(/usr/local/bin/neuxon-layout --font 2>/dev/null || echo "$WF_FONT")"
+    WF_PAD="$(/usr/local/bin/neuxon-layout --pad 2>/dev/null || echo "$WF_PAD")"
+fi
+
 exec foot \
+    -f "${WF_FONT}" \
+    -o "main.pad=${WF_PAD}" \
     --app-id=neuxon-btop \
     --title="[ 02 // TASK MATRIX & CPU COMPUTE CLUSTERS ]" \
     --window-size-chars=98x30 \

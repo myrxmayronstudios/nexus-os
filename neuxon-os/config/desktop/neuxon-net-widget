@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.2 - Chrono & Network Telemetry Widget (100% Real Data)
-# Reads real IPs, RX/TX delta rates, Wi-Fi signal/SSID, gateway, DNS,
-# socket counts, and non-blocking async ping latency.
+# Neuxon OS v5.3 - Adaptive Chrono & Network Telemetry Widget (100% Real Data)
+# Dynamically adapts border width & row count to fit 800x480 / 720p / 1080p!
 # ============================================================================
 set -u
 
@@ -19,9 +18,9 @@ read_bytes() {
 fmt_rate() {
     local bps="${1:-0}"
     if (( bps >= 1048576 )); then
-        awk -v b="${bps}" 'BEGIN {printf "%.1f MB/s", b/1048576}'
+        awk -v b="${bps}" 'BEGIN {printf "%.1fM", b/1048576}'
     else
-        awk -v b="${bps}" 'BEGIN {printf "%.0f KB/s", b/1024}'
+        awk -v b="${bps}" 'BEGIN {printf "%.0fK", b/1024}'
     fi
 }
 
@@ -29,12 +28,18 @@ prev_rx=0; prev_tx=0; prev_ts=0
 ping_tick=0
 
 while true; do
+    cols="$(tput cols 2>/dev/null || echo 52)"
+    lines="$(tput lines 2>/dev/null || echo 13)"
+    (( cols > 64 )) && cols=64
+    (( cols < 22 )) && cols=22
+    inner=$(( cols - 4 ))
+    border="$(printf '═%.0s' $(seq 1 $(( inner + 2 ))))"
+
     now_ts="$(date +%s)"
     TIME_STR="$(date +'%H:%M:%S %Z')"
-    DATE_STR="$(date +'%A, %d %B %Y')"
-    UPTIME_STR="$(uptime -p 2>/dev/null || echo 'up')"
+    DATE_STR="$(date +'%a, %d %b %Y')"
+    UPTIME_STR="$(uptime -p 2>/dev/null | sed 's/^up //' || echo 'up')"
 
-    # Real IPs
     ETH_IP="DOWN"; WLAN_IP="DOWN"
     if command -v ip >/dev/null 2>&1; then
         e="$(ip -4 -o addr show dev eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
@@ -43,7 +48,6 @@ while true; do
         [ -n "${w}" ] && WLAN_IP="${w}"
     fi
 
-    # Real primary interface RX/TX rate delta
     IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}' || true)"
     [ -z "${IFACE}" ] && IFACE="eth0"
     cur_rx="$(read_bytes "${IFACE}" rx)"
@@ -58,8 +62,7 @@ while true; do
     fi
     prev_rx=${cur_rx}; prev_tx=${cur_tx}; prev_ts=${now_ts}
 
-    # Real Wi-Fi link info
-    WIFI_INFO="Not connected"
+    WIFI_INFO="off"
     if [ -r /proc/net/wireless ] && [ "${WLAN_IP}" != "DOWN" ]; then
         sig="$(awk '/wlan0/ {gsub("\\.","",$3); print int($3*100/70)}' /proc/net/wireless 2>/dev/null || true)"
         ssid=""
@@ -68,47 +71,65 @@ while true; do
         elif command -v iw >/dev/null 2>&1; then
             ssid="$(iw dev wlan0 link 2>/dev/null | awk -F'SSID: ' '/SSID:/ {print $2; exit}' || true)"
         fi
-        WIFI_INFO="${ssid:-Wi-Fi} (${sig:-?}%)"
+        WIFI_INFO="${ssid:-WiFi}(${sig:-?}%)"
     fi
 
-    # Real Gateway & DNS
     GW="$(ip route show default 2>/dev/null | awk '/default/ {print $3; exit}' || echo "none")"
     DNS="$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf 2>/dev/null || echo "none")"
 
-    # Real established TCP socket count (exclude header!)
     SOCKS=0
     if command -v ss >/dev/null 2>&1; then
         SOCKS="$(ss -tH state established 2>/dev/null | wc -l || echo 0)"
     fi
 
-    # Non-blocking async ping every 10 seconds
     if (( ping_tick % 10 == 0 )) && [ "${GW}" != "none" ] && command -v ping >/dev/null 2>&1; then
         (
             lat="$(ping -c 1 -W 1 1.1.1.1 2>/dev/null | awk -F'time=' '/time=/ {print $2}' | awk '{print $1}' || true)"
             if [ -n "${lat}" ]; then
-                printf '%s ms\n' "${lat}" > "${PING_CACHE}"
+                printf '%sms\n' "${lat}" > "${PING_CACHE}"
             else
-                printf 'unreachable\n' > "${PING_CACHE}"
+                printf 'offline\n' > "${PING_CACHE}"
             fi
         ) >/dev/null 2>&1 &
     fi
     ping_tick=$(( ping_tick + 1 ))
-    PING_STR="$(cat "${PING_CACHE}" 2>/dev/null || echo "checking...")"
+    PING_STR="$(cat "${PING_CACHE}" 2>/dev/null || echo "...")"
+
+    ACTIVE_IP="${WLAN_IP}"
+    [ "${ETH_IP}" != "DOWN" ] && ACTIVE_IP="${ETH_IP}"
+
+    rows=()
+    if (( inner >= 44 )); then
+        rows+=("TIME : ${TIME_STR}  (${UPTIME_STR})")
+        rows+=("DATE : ${DATE_STR}")
+        rows+=("ETH  : ${ETH_IP}  |  GW: ${GW}")
+        rows+=("WIFI : ${WLAN_IP}  |  ${WIFI_INFO}")
+        rows+=("RATE : ${IFACE} RX $(fmt_rate ${rx_rate})/s TX $(fmt_rate ${tx_rate})/s")
+        rows+=("PING : ${PING_STR} | DNS: ${DNS} | TCP: ${SOCKS}")
+    else
+        rows+=("$(date +'%H:%M:%S') | ${DATE_STR}")
+        rows+=("IP   : ${ACTIVE_IP} (${IFACE})")
+        rows+=("WIFI : ${WIFI_INFO}")
+        rows+=("RX/TX: $(fmt_rate ${rx_rate})/s  $(fmt_rate ${tx_rate})/s")
+        rows+=("PING : ${PING_STR} | TCP: ${SOCKS}")
+    fi
+
+    title="CHRONO & NETWORK TELEMETRY"
+    (( inner < 28 )) && title="CHRONO & NET"
+
+    max_rows=$(( lines - 4 ))
+    (( max_rows < 2 )) && max_rows=2
 
     printf '\033[H'
-    printf '╔════════════════════════════════════════════════════════╗\033[K\n'
-    printf '║  %-52.52s  ║\033[K\n' "CHRONO & LIVE NETWORK TELEMETRY"
-    printf '╠════════════════════════════════════════════════════════╣\033[K\n'
-    printf '║  %-52.52s  ║\033[K\n' "TIME   : ${TIME_STR}"
-    printf '║  %-52.52s  ║\033[K\n' "DATE   : ${DATE_STR}"
-    printf '║  %-52.52s  ║\033[K\n' "UPTIME : ${UPTIME_STR}"
-    printf '╠────────────────────────────────────────────────────────╣\033[K\n'
-    printf '║  %-52.52s  ║\033[K\n' "eth0   : ${ETH_IP}  |  GW: ${GW}"
-    printf '║  %-52.52s  ║\033[K\n' "wlan0  : ${WLAN_IP}  |  ${WIFI_INFO}"
-    printf '║  %-52.52s  ║\033[K\n' "RATE   : ${IFACE}  RX $(fmt_rate ${rx_rate})  TX $(fmt_rate ${tx_rate})"
-    printf '║  %-52.52s  ║\033[K\n' "PING   : 1.1.1.1 -> ${PING_STR}  |  DNS: ${DNS}"
-    printf '║  %-52.52s  ║\033[K\n' "SOCKS  : ${SOCKS} established TCP"
-    printf '╚════════════════════════════════════════════════════════╝\033[K\n'
-    printf ' [ RPi3B+ LAN7515 / BCM43455 Wi-Fi ]\033[K\n'
+    printf '╔%s╗\033[K\n' "${border}"
+    printf "║ %-${inner}.${inner}s ║\033[K\n" "${title}"
+    printf '╠%s╣\033[K\n' "${border}"
+    shown=0
+    for r in "${rows[@]}"; do
+        (( shown >= max_rows )) && break
+        printf "║ %-${inner}.${inner}s ║\033[K\n" "${r}"
+        shown=$(( shown + 1 ))
+    done
+    printf '╚%s╝\033[K\n' "${border}"
     sleep 1
 done

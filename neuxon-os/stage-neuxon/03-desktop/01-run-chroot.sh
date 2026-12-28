@@ -197,7 +197,7 @@ CONFIG_SRC="/tmp/neuxon-config/desktop"
 for target_dir in /home/neuxon/.config /etc/skel/.config /etc/xdg; do
     mkdir -p "${target_dir}"
 
-    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock starship zellij helix bottom xdg-desktop-portal; do
+    for mod in labwc waybar fuzzel foot gtk-3.0 gtk-4.0 mako btop swaylock starship zellij helix bottom micro xdg-desktop-portal; do
         if [ -d "${CONFIG_SRC}/${mod}" ]; then
             mkdir -p "${target_dir}/${mod}"
             cp -r "${CONFIG_SRC}/${mod}"/* "${target_dir}/${mod}/"
@@ -450,8 +450,8 @@ else
     PS1='\[\033[1;37m\]◆ \[\033[38;5;245m\]\u@neuxon \[\033[1;37m\]\w \[\033[0m\]\$ '
 fi
 
-# Fastfetch banner on interactive non-tty1 terminal
-if command -v fastfetch &>/dev/null && tty -s 2>/dev/null; then
+# Fastfetch banner on interactive non-tty1 terminal (never inside desktop widgets!)
+if [ -z "${NEUXON_WIDGET:-}" ] && command -v fastfetch &>/dev/null && tty -s 2>/dev/null; then
     if [ "$(tty 2>/dev/null || true)" != "/dev/tty1" ]; then
         fastfetch
     fi
