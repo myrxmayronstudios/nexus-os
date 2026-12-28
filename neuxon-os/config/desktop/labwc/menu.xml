@@ -21,7 +21,7 @@
         <command>/usr/local/bin/neuxon-files</command>
       </action>
     </item>
-    <item label="[W] Web Browser (Chromium)">
+    <item label="[W] Neuxon Web Browser">
       <action name="Execute">
         <command>/usr/local/bin/neuxon-browser</command>
       </action>

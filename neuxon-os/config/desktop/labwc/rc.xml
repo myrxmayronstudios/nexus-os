@@ -111,6 +111,12 @@
       <action name="MoveTo" x="750" y="260" />
     </windowRule>
 
+    <!-- Native Neuxon Web Browser -->
+    <windowRule identifier="neuxon-web" serverDecoration="yes" skipTaskbar="no" matchOnce="yes">
+      <action name="ResizeTo" width="1120" height="700" />
+      <action name="MoveTo" x="400" y="110" />
+    </windowRule>
+
     <!-- General Standard Applications -->
     <windowRule identifier="foot" serverDecoration="yes" skipTaskbar="no" />
     <windowRule identifier="chromium" serverDecoration="yes" skipTaskbar="no" />

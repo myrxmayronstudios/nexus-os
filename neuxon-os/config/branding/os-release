@@ -1,7 +1,7 @@
-PRETTY_NAME="Neuxon OS 5.3 (Obsidian)"
+PRETTY_NAME="Neuxon OS 5.4 (Obsidian)"
 NAME="Neuxon OS"
-VERSION_ID="5.3"
-VERSION="5.3 (Obsidian)"
+VERSION_ID="5.4"
+VERSION="5.4 (Obsidian)"
 VERSION_CODENAME=obsidian
 ID=neuxon
 ID_LIKE=debian

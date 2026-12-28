@@ -1,0 +1,1405 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Neuxon Web v5.4 — Native Obsidian Wayland Browser (/usr/local/bin/neuxon-web)
+Engine: WebKit2GTK 4.1 (fallback 4.0) with custom 16-bit Obsidian GTK3 chrome.
+Designed specifically for Raspberry Pi 3B+ (1GB LPDDR2 + ZRAM, vc4-kms-v3d):
+  - Multi-tab bar (new/close/reopen/middle-click/Ctrl+1..9)
+  - Smart omnibox (URLs, bare domains, localhost, neuxon:// pages, search)
+  - Persistent bookmarks, searchable history, downloads manager & settings
+  - Built-in WebKit content-filter Ad/Tracker Shield toggle
+  - Optional Dark-Page CSS injection toggle for bright websites
+  - Inline Find-in-Page bar with match count, Zoom, Fullscreen, Private mode
+  - Native neuxon://start, bookmarks, history, downloads, settings pages
+  - Safe optional "Open in Chromium" handoff for heavy/DRM sites
+"""
+import html
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+
+# VideoCore IV / Mesa vc4 stability: bypass DMA-BUF buffer sharing crashes
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+
+APP_ID = "neuxon-web"
+APP_TITLE = "Neuxon Web"
+VERSION = "5.4"
+DATA_DIR = os.path.expanduser("~/.local/share/neuxon/browser")
+DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
+
+SEARCH_ENGINES = {
+    "duckduckgo": ("DuckDuckGo", "https://duckduckgo.com/?q={q}"),
+    "brave": ("Brave Search", "https://search.brave.com/search?q={q}"),
+    "startpage": ("Startpage", "https://www.startpage.com/do/search?query={q}"),
+    "google": ("Google", "https://www.google.com/search?q={q}"),
+}
+
+DEFAULT_BOOKMARKS = [
+    {"title": "GitHub", "url": "https://github.com"},
+    {"title": "Wikipedia", "url": "https://www.wikipedia.org"},
+    {"title": "Hacker News", "url": "https://news.ycombinator.com"},
+    {"title": "Python Docs", "url": "https://docs.python.org/3/"},
+    {"title": "ArchWiki", "url": "https://wiki.archlinux.org"},
+    {"title": "RPi Docs", "url": "https://www.raspberrypi.com/documentation/"},
+]
+
+DEFAULT_SETTINGS = {
+    "search_engine": "duckduckgo",
+    "homepage": "neuxon://start",
+    "shield_enabled": True,
+    "dark_pages": False,
+    "show_bookmarks_bar": True,
+    "javascript_enabled": True,
+}
+
+BLOCKED_DOMAINS = (
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "adservice.google.com",
+    "pagead2.googlesyndication.com",
+    "adnxs.com",
+    "adsrvr.org",
+    "rubiconproject.com",
+    "pubmatic.com",
+    "criteo.com",
+    "criteo.net",
+    "taboola.com",
+    "outbrain.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "amazon-adsystem.com",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "hotjar.com",
+    "mixpanel.com",
+    "segment.io",
+    "bugsnag.com",
+    "popads.net",
+    "propellerads.com",
+    "exoclick.com",
+)
+
+DARK_PAGE_CSS = """
+html { filter: invert(0.90) hue-rotate(180deg) !important; background: #050608 !important; }
+img, video, picture, canvas, svg, [style*="background-image"] {
+    filter: invert(1) hue-rotate(180deg) !important;
+}
+"""
+
+INTERNAL_CSS = """
+:root {
+    --void: #050608;
+    --panel: rgba(12, 16, 23, 0.94);
+    --elevated: #111620;
+    --hover: #252e3f;
+    --border: rgba(168, 178, 193, 0.24);
+    --border-active: #cbd5e1;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --indigo: #7c8dd8;
+    --ok: #86efac;
+    --warn: #fcd34d;
+    --err: #f87171;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    min-height: 100vh;
+    background:
+        radial-gradient(circle at 86% 18%, rgba(78, 92, 158, 0.20) 0%, rgba(5, 6, 8, 0) 42%),
+        radial-gradient(circle at 14% 84%, rgba(78, 92, 158, 0.16) 0%, rgba(5, 6, 8, 0) 38%),
+        radial-gradient(rgba(180, 194, 224, 0.08) 1px, transparent 1px),
+        #050608;
+    background-size: auto, auto, 18px 18px, auto;
+    color: var(--text);
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    padding: 28px 20px 44px;
+}
+.wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.brand { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+.brand h1 { font-size: 18px; letter-spacing: 1.5px; color: #fff; }
+.pill {
+    font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+    background: var(--elevated); padding: 4px 10px; border-radius: 999px;
+}
+.nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.nav a {
+    text-decoration: none; color: var(--muted); font-size: 12px;
+    border: 1px solid var(--border); background: var(--elevated);
+    padding: 6px 12px; border-radius: 6px;
+}
+.nav a:hover, .nav a.active { color: #fff; border-color: var(--border-active); background: var(--hover); }
+.clock { font-size: 46px; font-weight: 700; letter-spacing: 4px; text-align: center; color: #fff; margin: 10px 0 4px; }
+.date { font-size: 11px; letter-spacing: 1.8px; color: var(--muted); text-align: center; text-transform: uppercase; margin-bottom: 24px; }
+form.search { display: flex; gap: 8px; margin-bottom: 24px; }
+input[type="text"], input[type="url"], select {
+    width: 100%; background: var(--void); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 14px; font-family: inherit; font-size: 13px; outline: none;
+}
+input:focus, select:focus { border-color: var(--border-active); }
+button, .btn {
+    display: inline-block; cursor: pointer; text-decoration: none;
+    background: var(--elevated); color: var(--text); font-family: inherit;
+    font-size: 12px; font-weight: 600; border: 1px solid var(--border);
+    border-radius: 7px; padding: 9px 14px; white-space: nowrap;
+}
+button:hover, .btn:hover { background: var(--hover); border-color: var(--border-active); color: #fff; }
+.btn-danger:hover { background: #5a1e1e; border-color: var(--err); color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+.card {
+    display: block; text-decoration: none; background: var(--elevated);
+    border: 1px solid var(--border); border-radius: 8px; padding: 14px 12px;
+    color: var(--text);
+}
+.card:hover { background: var(--hover); border-color: var(--border-active); color: #fff; }
+.card .ct { font-size: 13px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .cu { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 12px; border: 1px solid rgba(168, 178, 193, 0.14);
+    border-radius: 7px; background: var(--elevated); margin-bottom: 8px;
+}
+.list-meta { min-width: 0; flex: 1; }
+.list-title { font-size: 13px; font-weight: 600; color: #fff; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-title:hover { text-decoration: underline; }
+.list-sub { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.sec-title { font-size: 12px; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; margin: 20px 0 10px; }
+.setting-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 14px; border: 1px solid rgba(168, 178, 193, 0.14);
+    border-radius: 8px; background: var(--elevated); margin-bottom: 10px;
+}
+.setting-row label { font-size: 13px; color: #fff; font-weight: 600; }
+.setting-row small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; font-weight: 400; }
+.empty { color: var(--dim); font-size: 12px; padding: 20px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+.prog { width: 100%; height: 4px; background: #1e242f; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+.prog > span { display: block; height: 100%; background: var(--indigo); }
+.foot { margin-top: 22px; font-size: 10px; color: var(--dim); text-align: center; letter-spacing: 0.5px; }
+"""
+
+
+def _safe_load_json(path, default):
+    if not os.path.isfile(path):
+        return default
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _safe_save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
+def build_adblock_rules_json():
+    rules = []
+    for dom in BLOCKED_DOMAINS:
+        escaped = re.escape(dom)
+        rules.append({
+            "trigger": {"url-filter": f"^https?://([^/]*\\.)?{escaped}/"},
+            "action": {"type": "block"},
+        })
+    return json.dumps(rules)
+
+
+def is_blocked_url(url):
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except Exception:
+        return False
+    if not host:
+        return False
+    for dom in BLOCKED_DOMAINS:
+        if host == dom or host.endswith("." + dom):
+            return True
+    return False
+
+
+def resolve_input(raw_text, engine_key="duckduckgo"):
+    """Turn user omnibox input into a safe navigable URL."""
+    s = (raw_text or "").strip()
+    if not s:
+        return "neuxon://start"
+
+    lower = s.lower()
+    if lower.startswith(("http://", "https://", "file://", "neuxon://", "about:", "data:")):
+        return s
+
+    # IPv4 / localhost / host:port without scheme -> http://
+    if re.match(r"^(localhost|127\.\d+\.\d+\.\d+|\d{1,3}(?:\.\d{1,3}){3})(:\d+)?(/.*)?$", s, re.I):
+        return "http://" + s
+
+    # Bare domain (no spaces, contains a dot, valid TLD or IPv6)
+    if " " not in s and "." in s:
+        host_part = s.split("/", 1)[0].split("?", 1)[0].split(":", 1)[0]
+        try:
+            ipaddress.ip_address(host_part)
+            return "http://" + s
+        except ValueError:
+            pass
+        if re.match(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$", host_part, re.I) and not host_part.startswith("."):
+            return "https://" + s
+
+    _, tmpl = SEARCH_ENGINES.get(engine_key, SEARCH_ENGINES["duckduckgo"])
+    return tmpl.format(q=urllib.parse.quote_plus(s))
+
+
+def fmt_bytes(num):
+    num = float(num or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if num < 1024.0 or unit == "GB":
+            return f"{num:.0f} {unit}" if unit == "B" else f"{num:.1f} {unit}"
+        num /= 1024.0
+    return "0 B"
+
+
+class BrowserStore:
+    """Persistent bookmarks, history, downloads & settings (pure Python, testable)."""
+
+    def __init__(self, data_dir=DATA_DIR, ephemeral=False):
+        self.data_dir = data_dir
+        self.ephemeral = ephemeral
+        self.bm_path = os.path.join(data_dir, "bookmarks.json")
+        self.hist_path = os.path.join(data_dir, "history.json")
+        self.dl_path = os.path.join(data_dir, "downloads.json")
+        self.cfg_path = os.path.join(data_dir, "settings.json")
+
+        self.settings = dict(DEFAULT_SETTINGS)
+        loaded_cfg = _safe_load_json(self.cfg_path, {})
+        if isinstance(loaded_cfg, dict):
+            self.settings.update(loaded_cfg)
+
+        bms = _safe_load_json(self.bm_path, None)
+        if not isinstance(bms, list):
+            self.bookmarks = [dict(b) for b in DEFAULT_BOOKMARKS]
+            if not ephemeral:
+                _safe_save_json(self.bm_path, self.bookmarks)
+        else:
+            self.bookmarks = bms
+
+        self.history = [] if ephemeral else (_safe_load_json(self.hist_path, []) or [])
+        if not isinstance(self.history, list):
+            self.history = []
+
+        self.downloads = _safe_load_json(self.dl_path, []) or []
+        if not isinstance(self.downloads, list):
+            self.downloads = []
+
+    def save_settings(self):
+        if not self.ephemeral:
+            _safe_save_json(self.cfg_path, self.settings)
+
+    def is_bookmarked(self, url):
+        return any(b.get("url") == url for b in self.bookmarks)
+
+    def toggle_bookmark(self, title, url):
+        if not url or url.startswith("neuxon://action/"):
+            return False
+        if self.is_bookmarked(url):
+            self.bookmarks = [b for b in self.bookmarks if b.get("url") != url]
+            added = False
+        else:
+            self.bookmarks.append({"title": (title or url)[:80], "url": url})
+            added = True
+        if not self.ephemeral:
+            _safe_save_json(self.bm_path, self.bookmarks)
+        return added
+
+    def add_bookmark(self, title, url):
+        url = resolve_input(url, self.settings.get("search_engine", "duckduckgo"))
+        if not url:
+            return
+        self.bookmarks = [b for b in self.bookmarks if b.get("url") != url]
+        self.bookmarks.append({"title": (title or url)[:80], "url": url})
+        if not self.ephemeral:
+            _safe_save_json(self.bm_path, self.bookmarks)
+
+    def delete_bookmark(self, url):
+        self.bookmarks = [b for b in self.bookmarks if b.get("url") != url]
+        if not self.ephemeral:
+            _safe_save_json(self.bm_path, self.bookmarks)
+
+    def add_history(self, title, url):
+        if self.ephemeral or not url or url.startswith(("neuxon://", "about:", "data:")):
+            return
+        now = int(time.time())
+        if self.history and self.history[0].get("url") == url:
+            self.history[0]["title"] = (title or url)[:120]
+            self.history[0]["ts"] = now
+        else:
+            self.history.insert(0, {"title": (title or url)[:120], "url": url, "ts": now})
+            if len(self.history) > 500:
+                self.history = self.history[:500]
+        _safe_save_json(self.hist_path, self.history)
+
+    def clear_history(self):
+        self.history = []
+        if not self.ephemeral:
+            _safe_save_json(self.hist_path, self.history)
+
+    def save_downloads(self):
+        if not self.ephemeral:
+            _safe_save_json(self.dl_path, self.downloads[:100])
+
+    def clear_completed_downloads(self):
+        self.downloads = [d for d in self.downloads if d.get("status") == "Active"]
+        self.save_downloads()
+
+
+def _internal_shell(active, title, body_html, store, private=False, extra_js=""):
+    nav_items = [
+        ("start", "◆ Start", "neuxon://start"),
+        ("bookmarks", "★ Bookmarks", "neuxon://bookmarks"),
+        ("history", "◷ History", "neuxon://history"),
+        ("downloads", "↓ Downloads", "neuxon://downloads"),
+        ("settings", "⚙ Settings", "neuxon://settings"),
+    ]
+    nav_html = "".join(
+        f'<a href="{href}" class="{"active" if key == active else ""}">{label}</a>'
+        for key, label, href in nav_items
+    )
+    badge = "PRIVATE SESSION" if private else f"SHIELD: {'ON' if store.settings.get('shield_enabled') else 'OFF'}"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(title)} — Neuxon Web</title>
+<style>{INTERNAL_CSS}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <h1>◆ NEUXON WEB v{VERSION}</h1>
+    <span class="pill">{html.escape(badge)} · WebKit2GTK</span>
+  </div>
+  <div class="nav">{nav_html}</div>
+  {body_html}
+  <div class="foot">Neuxon OS v{VERSION} Obsidian Botanical · Native Lightweight Browser (RPi3B+ ARM64)</div>
+</div>
+<script>{extra_js}</script>
+</body>
+</html>"""
+
+
+def render_internal_page(uri, store, private=False):
+    parsed = urllib.parse.urlparse(uri)
+    page = (parsed.netloc or parsed.path.lstrip("/") or "start").lower()
+    qs = urllib.parse.parse_qs(parsed.query)
+    query = (qs.get("q", [""])[0] or "").strip().lower()
+
+    if page == "bookmarks":
+        items = [b for b in store.bookmarks if not query or query in b.get("title", "").lower() or query in b.get("url", "").lower()]
+        rows = "".join(
+            f'<div class="list-row">'
+            f'<div class="list-meta">'
+            f'<a class="list-title" href="{html.escape(b["url"], quote=True)}">{html.escape(b.get("title") or b["url"])}</a>'
+            f'<div class="list-sub">{html.escape(b["url"])}</div>'
+            f'</div>'
+            f'<a class="btn btn-danger" href="neuxon://action/del-bookmark?url={urllib.parse.quote(b["url"], safe="")}">Delete</a>'
+            f'</div>'
+            for b in items
+        ) or '<div class="empty">No bookmarks match. Press Ctrl+D on any page to star it.</div>'
+        body = (
+            f'<form class="search" method="GET" action="neuxon://bookmarks">'
+            f'<input type="text" name="q" value="{html.escape(query, quote=True)}" placeholder="Filter bookmarks...">'
+            f'<button type="submit">Filter</button></form>'
+            f'<div class="sec-title">Add Bookmark</div>'
+            f'<form class="search" method="GET" action="neuxon://action/add-bookmark">'
+            f'<input type="text" name="title" placeholder="Title (e.g. Debian Docs)">'
+            f'<input type="text" name="url" placeholder="https://...">'
+            f'<button type="submit">Add</button></form>'
+            f'<div class="sec-title">Saved Bookmarks ({len(items)})</div>{rows}'
+        )
+        return _internal_shell("bookmarks", "Bookmarks", body, store, private)
+
+    if page == "history":
+        items = [h for h in store.history if not query or query in h.get("title", "").lower() or query in h.get("url", "").lower()]
+        rows = []
+        for h in items[:150]:
+            ts = h.get("ts", 0)
+            tstr = time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else ""
+            rows.append(
+                f'<div class="list-row">'
+                f'<div class="list-meta">'
+                f'<a class="list-title" href="{html.escape(h.get("url", ""), quote=True)}">{html.escape(h.get("title") or h.get("url", ""))}</a>'
+                f'<div class="list-sub">{html.escape(tstr)} · {html.escape(h.get("url", ""))}</div>'
+                f'</div></div>'
+            )
+        rows_html = "".join(rows) or (
+            '<div class="empty">Private browsing does not save history.</div>'
+            if private else '<div class="empty">No browsing history yet.</div>'
+        )
+        body = (
+            f'<form class="search" method="GET" action="neuxon://history">'
+            f'<input type="text" name="q" value="{html.escape(query, quote=True)}" placeholder="Search history...">'
+            f'<button type="submit">Search</button>'
+            f'<a class="btn btn-danger" href="neuxon://action/clear-history">Clear All</a></form>'
+            f'<div class="sec-title">Visited Pages ({len(items)})</div>{rows_html}'
+        )
+        return _internal_shell("history", "History", body, store, private)
+
+    if page == "downloads":
+        rows = []
+        for d in store.downloads:
+            pct = int(d.get("progress", 0))
+            st = d.get("status", "Done")
+            fname = d.get("filename") or os.path.basename(d.get("path", "download"))
+            size_txt = fmt_bytes(d.get("size", 0))
+            path_txt = d.get("path", "")
+            rows.append(
+                f'<div class="list-row">'
+                f'<div class="list-meta">'
+                f'<div class="list-title">{html.escape(fname)}</div>'
+                f'<div class="list-sub">{html.escape(st)} · {html.escape(size_txt)} · {html.escape(path_txt)}</div>'
+                f'<div class="prog"><span style="width:{max(0, min(100, pct))}%"></span></div>'
+                f'</div></div>'
+            )
+        rows_html = "".join(rows) or '<div class="empty">No downloads yet. Files save into ~/Downloads.</div>'
+        body = (
+            f'<div class="nav">'
+            f'<a class="btn" href="neuxon://action/open-downloads-dir">Open ~/Downloads</a>'
+            f'<a class="btn btn-danger" href="neuxon://action/clear-downloads">Clear Completed</a>'
+            f'</div>'
+            f'<div class="sec-title">Downloads ({len(store.downloads)})</div>{rows_html}'
+        )
+        return _internal_shell("downloads", "Downloads", body, store, private)
+
+    if page == "settings":
+        se = store.settings.get("search_engine", "duckduckgo")
+        opts = "".join(
+            f'<option value="{k}" {"selected" if k == se else ""}>{html.escape(label)}</option>'
+            for k, (label, _) in SEARCH_ENGINES.items()
+        )
+        def toggle_link(key, cur):
+            return f'<a class="btn" href="neuxon://action/toggle-setting?key={key}">{"ON" if cur else "OFF"}</a>'
+
+        body = (
+            f'<form method="GET" action="neuxon://action/set-engine">'
+            f'<div class="setting-row"><div><label>Default Search Engine</label><small>Used by the omnibox and Start page</small></div>'
+            f'<div style="display:flex;gap:8px;min-width:250px"><select name="engine">{opts}</select><button type="submit">Save</button></div></div>'
+            f'</form>'
+            f'<div class="setting-row"><div><label>Ad &amp; Tracker Shield</label><small>Native WebKit2 content filter blocking common ad/analytics domains</small></div>{toggle_link("shield_enabled", store.settings.get("shield_enabled"))}</div>'
+            f'<div class="setting-row"><div><label>Obsidian Dark-Page Mode</label><small>Apply dark inversion CSS onto bright white websites</small></div>{toggle_link("dark_pages", store.settings.get("dark_pages"))}</div>'
+            f'<div class="setting-row"><div><label>Show Bookmarks Bar</label><small>Compact quick-launch strip beneath the address bar</small></div>{toggle_link("show_bookmarks_bar", store.settings.get("show_bookmarks_bar"))}</div>'
+            f'<div class="setting-row"><div><label>JavaScript</label><small>Disable for ultra-fast reading on low RAM</small></div>{toggle_link("javascript_enabled", store.settings.get("javascript_enabled"))}</div>'
+            f'<div class="setting-row"><div><label>Clear Browsing Data</label><small>Wipe history, cookies, and web cache (keeps bookmarks)</small></div><a class="btn btn-danger" href="neuxon://action/clear-data">Clear Data</a></div>'
+            f'<div class="setting-row"><div><label>Rendering Backend</label><small>WebKit2GTK on Wayland · WEBKIT_DISABLE_DMABUF_RENDERER={html.escape(os.environ.get("WEBKIT_DISABLE_DMABUF_RENDERER", "0"))}</small></div><span class="pill">RPi3B+ ARM64</span></div>'
+        )
+        return _internal_shell("settings", "Settings", body, store, private)
+
+    # Default: neuxon://start
+    se_key = store.settings.get("search_engine", "duckduckgo")
+    se_name, se_tmpl = SEARCH_ENGINES.get(se_key, SEARCH_ENGINES["duckduckgo"])
+    action_url = se_tmpl.split("?", 1)[0]
+    param_name = "query" if se_key == "startpage" else "q"
+    cards = "".join(
+        f'<a class="card" href="{html.escape(b["url"], quote=True)}">'
+        f'<div class="ct">{html.escape(b.get("title") or b["url"])}</div>'
+        f'<div class="cu">{html.escape(urllib.parse.urlparse(b["url"]).netloc or b["url"])}</div>'
+        f'</a>'
+        for b in store.bookmarks[:12]
+    ) or '<div class="empty">No bookmarks yet — star any page with Ctrl+D.</div>'
+
+    recents = ""
+    if not private and store.history:
+        rec_rows = "".join(
+            f'<a class="list-title" style="padding:6px 0" href="{html.escape(h["url"], quote=True)}">◷ {html.escape(h.get("title") or h["url"])}</a>'
+            for h in store.history[:5]
+        )
+        recents = f'<div class="sec-title">Recently Visited</div><div class="list-row" style="display:block">{rec_rows}</div>'
+
+    body = (
+        f'<div class="clock" id="clk">--:--</div>'
+        f'<div class="date" id="dt">NEUXON WEB v{VERSION}</div>'
+        f'<form class="search" method="GET" action="{html.escape(action_url, quote=True)}">'
+        f'<input type="text" name="{param_name}" placeholder="Search {html.escape(se_name)}..." autofocus autocomplete="off">'
+        f'<button type="submit">Search</button></form>'
+        f'<div class="sec-title">Quick Bookmarks</div>'
+        f'<div class="grid">{cards}</div>'
+        f'{recents}'
+    )
+    js = """
+    function tick(){
+      const d=new Date();
+      document.getElementById('clk').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      document.getElementById('dt').textContent=d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'short',day:'numeric'}).toUpperCase();
+    }
+    tick(); setInterval(tick, 10000);
+    """
+    return _internal_shell("start", "Start", body, store, private, extra_js=js)
+
+
+def _unique_download_path(directory, suggested_name):
+    os.makedirs(directory, exist_ok=True)
+    safe = os.path.basename(suggested_name or "download") or "download"
+    stem, ext = os.path.splitext(safe)
+    candidate = os.path.join(directory, safe)
+    n = 1
+    while os.path.exists(candidate):
+        candidate = os.path.join(directory, f"{stem} ({n}){ext}")
+        n += 1
+    return candidate
+
+
+def _chromium_available():
+    for b in ("chromium", "chromium-browser", "google-chrome"):
+        if os.path.exists(f"/usr/bin/{b}") or os.path.exists(f"/usr/local/bin/{b}"):
+            return b
+    return None
+
+
+def run_gtk(initial_urls=None, private=False):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    try:
+        gi.require_version("WebKit2", "4.1")
+    except ValueError:
+        gi.require_version("WebKit2", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2
+
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(APP_TITLE)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(DOWNLOADS_DIR, exist_ok=True)
+
+    store = BrowserStore(DATA_DIR, ephemeral=private)
+
+    css = b"""
+    window { background-color: #050608; color: #f1f5f9; font-family: "JetBrains Mono", monospace; }
+    .nw-toolbar {
+        background-color: #0a0d12;
+        border-bottom: 1px solid rgba(168, 178, 193, 0.22);
+        padding: 4px 6px;
+    }
+    .nw-bmbar {
+        background-color: #07090d;
+        border-bottom: 1px solid rgba(168, 178, 193, 0.14);
+        padding: 2px 6px;
+    }
+    .nw-findbar {
+        background-color: #0e1218;
+        border-bottom: 1px solid rgba(168, 178, 193, 0.22);
+        padding: 4px 8px;
+    }
+    .nw-omnibox {
+        background-color: #050608;
+        color: #f1f5f9;
+        border: 1px solid rgba(168, 178, 193, 0.26);
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11.5px;
+    }
+    .nw-omnibox:focus { border-color: #cbd5e1; }
+    button.nw-btn {
+        background-color: #12161e;
+        color: #cbd5e1;
+        border: 1px solid rgba(168, 178, 193, 0.20);
+        border-radius: 5px;
+        min-height: 26px;
+        min-width: 26px;
+        padding: 0 7px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        font-weight: bold;
+    }
+    button.nw-btn:hover { background-color: #2a3344; color: #ffffff; border-color: #cbd5e1; }
+    button.nw-btn.active { background-color: #232c44; color: #a5b4fc; border-color: #818cf8; }
+    button.nw-bm {
+        background-color: transparent;
+        color: #94a3b8;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        padding: 1px 7px;
+        font-size: 10.5px;
+    }
+    button.nw-bm:hover { background-color: #1e242f; color: #fff; border-color: rgba(168,178,193,0.22); }
+    button.nw-tab-close {
+        background-color: transparent; border: none; color: #94a3b8;
+        padding: 0 3px; min-width: 16px; min-height: 16px; font-size: 11px;
+    }
+    button.nw-tab-close:hover { background-color: #5a1e1e; color: #fff; border-radius: 3px; }
+    notebook > header { background-color: #050608; border-bottom: 1px solid rgba(168, 178, 193, 0.18); }
+    notebook > header tab {
+        background-color: #0b0f15; color: #94a3b8;
+        border: 1px solid rgba(168, 178, 193, 0.14);
+        border-bottom: none; border-radius: 6px 6px 0 0;
+        padding: 3px 8px; margin: 3px 2px 0 2px;
+        font-size: 10.5px;
+    }
+    notebook > header tab:checked { background-color: #181f2b; color: #ffffff; border-color: #8a96a8; }
+    .nw-private-badge {
+        background-color: #312e81; color: #e0e7ff;
+        border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: bold;
+    }
+    .nw-status {
+        background-color: rgba(10, 13, 18, 0.94); color: #cbd5e1;
+        border: 1px solid rgba(168, 178, 193, 0.24); border-radius: 0 5px 0 0;
+        padding: 2px 8px; font-size: 10px;
+    }
+    progressbar trough, progressbar progress { min-height: 2px; border: none; border-radius: 0; }
+    progressbar trough { background-color: #050608; }
+    progressbar progress { background-color: #93a5f7; }
+    popover { background-color: #0b0f16; border: 1px solid #8a96a8; border-radius: 8px; }
+    popover button {
+        background-color: transparent; color: #f1f5f9; border: none; border-radius: 5px;
+        padding: 6px 12px; font-size: 11px;
+    }
+    popover button:hover { background-color: #2a3344; color: #fff; }
+    """
+    provider = Gtk.CssProvider()
+    provider.load_from_data(css)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+    class NeuxonWebWindow(Gtk.Window):
+        def __init__(self, urls, is_private=False):
+            super().__init__(title=f"{APP_TITLE}{' (Private)' if is_private else ''}")
+            self.set_default_size(1120, 700)
+            self.is_private = is_private
+            self.closed_tabs = []
+            self.active_downloads = {}
+            self.is_fullscreen = False
+            self.shield_filter = None
+            self.dark_style = WebKit2.UserStyleSheet(
+                DARK_PAGE_CSS,
+                WebKit2.UserContentInjectedFrames.TOP_FRAME,
+                WebKit2.UserStyleLevel.USER,
+                None,
+                ["neuxon://*/*"],
+            )
+            self.ucm = WebKit2.UserContentManager()
+
+            # Build shared memory-lean WebContext
+            if is_private:
+                dm = WebKit2.WebsiteDataManager(is_ephemeral=True)
+                self.web_ctx = WebKit2.WebContext.new_with_website_data_manager(dm)
+            else:
+                dm = WebKit2.WebsiteDataManager(
+                    base_data_directory=os.path.join(DATA_DIR, "webkit"),
+                    base_cache_directory=os.path.join(os.path.expanduser("~/.cache"), "neuxon-web"),
+                )
+                self.web_ctx = WebKit2.WebContext.new_with_website_data_manager(dm)
+                cookie_mgr = self.web_ctx.get_cookie_manager()
+                cookie_mgr.set_persistent_storage(
+                    os.path.join(DATA_DIR, "cookies.sqlite"),
+                    WebKit2.CookiePersistentStorage.SQLITE,
+                )
+
+            self.web_ctx.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+            self.web_ctx.set_process_model(WebKit2.ProcessModel.SHARED_SECONDARY_PROCESS)
+            self.web_ctx.register_uri_scheme("neuxon", self.on_neuxon_scheme)
+            self.web_ctx.connect("download-started", self.on_download_started)
+
+            # Compile lightweight native ad/tracker blocker asynchronously
+            self.filter_store = WebKit2.UserContentFilterStore.new(os.path.join(DATA_DIR, "filters"))
+            self._init_shield_filter()
+            self._sync_dark_css()
+
+            # Layout skeleton
+            root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            self.add(root)
+
+            # Tab Notebook (with [+] button in action area)
+            self.notebook = Gtk.Notebook()
+            self.notebook.set_scrollable(True)
+            self.notebook.connect("switch-page", self.on_tab_switched)
+            btn_new_tab = Gtk.Button(label="+")
+            btn_new_tab.get_style_context().add_class("nw-btn")
+            btn_new_tab.set_tooltip_text("New Tab (Ctrl+T)")
+            btn_new_tab.connect("clicked", lambda _: self.add_tab("neuxon://start"))
+            tab_action = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            if is_private:
+                badge = Gtk.Label(label=" PRIVATE ")
+                badge.get_style_context().add_class("nw-private-badge")
+                tab_action.pack_start(badge, False, False, 2)
+            tab_action.pack_start(btn_new_tab, False, False, 2)
+            tab_action.show_all()
+            self.notebook.set_action_widget(tab_action, Gtk.PackType.END)
+
+            # Navigation Toolbar
+            self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            tb = self.toolbar
+            tb.get_style_context().add_class("nw-toolbar")
+            self.btn_back = self._make_btn("←", "Back (Alt+Left)", lambda _: self._cur_view() and self._cur_view().go_back())
+            self.btn_fwd = self._make_btn("→", "Forward (Alt+Right)", lambda _: self._cur_view() and self._cur_view().go_forward())
+            self.btn_reload = self._make_btn("↻", "Reload / Stop (Ctrl+R)", self.on_reload_or_stop)
+            self.btn_home = self._make_btn("◆", "Start Page", lambda _: self.navigate_current(store.settings.get("homepage", "neuxon://start")))
+
+            self.omnibox = Gtk.Entry()
+            self.omnibox.get_style_context().add_class("nw-omnibox")
+            self.omnibox.set_placeholder_text("Search DuckDuckGo or enter URL / neuxon://...")
+            self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "security-high-symbolic")
+            self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "non-starred-symbolic")
+            self.omnibox.set_icon_activatable(Gtk.EntryIconPosition.SECONDARY, True)
+            self.omnibox.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Bookmark this page (Ctrl+D)")
+            self.omnibox.connect("activate", self.on_omnibox_activate)
+            self.omnibox.connect("icon-press", self.on_omnibox_icon_press)
+
+            self.btn_shield = self._make_btn("🛡", "Toggle Ad & Tracker Shield", self.on_toggle_shield)
+            self.btn_dark = self._make_btn("◐", "Toggle Dark-Page CSS", self.on_toggle_dark)
+            self.btn_dl = self._make_btn("↓", "Downloads (Ctrl+J)", lambda _: self.add_tab("neuxon://downloads"))
+            self.btn_menu = self._make_btn("☰", "Menu", self.on_open_menu)
+
+            for w in (self.btn_back, self.btn_fwd, self.btn_reload, self.btn_home):
+                tb.pack_start(w, False, False, 0)
+            tb.pack_start(self.omnibox, True, True, 4)
+            for w in (self.btn_shield, self.btn_dark, self.btn_dl, self.btn_menu):
+                tb.pack_start(w, False, False, 0)
+            root.pack_start(tb, False, False, 0)
+
+            # 2px Load Progress Bar
+            self.progress = Gtk.ProgressBar()
+            self.progress.set_no_show_all(True)
+            root.pack_start(self.progress, False, False, 0)
+
+            # Bookmarks Bar
+            self.bm_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+            self.bm_bar.get_style_context().add_class("nw-bmbar")
+            self.bm_bar.set_no_show_all(True)
+            root.pack_start(self.bm_bar, False, False, 0)
+            self.rebuild_bookmarks_bar()
+
+            # Find-in-page Bar
+            self.find_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            self.find_bar.get_style_context().add_class("nw-findbar")
+            self.find_bar.set_no_show_all(True)
+            self.find_entry = Gtk.SearchEntry()
+            self.find_entry.set_placeholder_text("Find in page...")
+            self.find_entry.connect("search-changed", lambda _: self.run_find(reset=True))
+            self.find_entry.connect("activate", lambda _: self.run_find(forward=True))
+            self.find_count = Gtk.Label(label="")
+            btn_fprev = self._make_btn("↑", "Previous match", lambda _: self.run_find(forward=False))
+            btn_fnext = self._make_btn("↓", "Next match", lambda _: self.run_find(forward=True))
+            btn_fclose = self._make_btn("×", "Close find bar (Esc)", lambda _: self.hide_find())
+            self.find_bar.pack_start(self.find_entry, True, True, 0)
+            self.find_bar.pack_start(self.find_count, False, False, 4)
+            for w in (btn_fprev, btn_fnext, btn_fclose):
+                self.find_bar.pack_start(w, False, False, 0)
+            root.pack_start(self.find_bar, False, False, 0)
+
+            # Main Content Overlay (Tabs + Hover URL Preview)
+            overlay = Gtk.Overlay()
+            overlay.add(self.notebook)
+            self.status_lbl = Gtk.Label(label="")
+            self.status_lbl.get_style_context().add_class("nw-status")
+            self.status_lbl.set_halign(Gtk.Align.START)
+            self.status_lbl.set_valign(Gtk.Align.END)
+            self.status_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            self.status_lbl.set_max_width_chars(80)
+            self.status_lbl.set_no_show_all(True)
+            overlay.add_overlay(self.status_lbl)
+            root.pack_start(overlay, True, True, 0)
+
+            self._sync_toggle_buttons()
+            self.menu_popover = self._build_menu_popover()
+
+            self.connect("key-press-event", self.on_key_press)
+            self.connect("destroy", Gtk.main_quit)
+
+            for u in (urls or [store.settings.get("homepage", "neuxon://start")]):
+                self.add_tab(resolve_input(u, store.settings.get("search_engine", "duckduckgo")))
+
+        def _make_btn(self, label, tip, cb):
+            b = Gtk.Button(label=label)
+            b.get_style_context().add_class("nw-btn")
+            b.set_tooltip_text(tip)
+            b.connect("clicked", cb)
+            return b
+
+        def _build_menu_popover(self):
+            pop = Gtk.Popover.new(self.btn_menu)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            box.set_margin_top(6); box.set_margin_bottom(6)
+            box.set_margin_start(6); box.set_margin_end(6)
+
+            def add_item(text, cb):
+                b = Gtk.Button()
+                lbl = Gtk.Label(label=text, xalign=0.0)
+                b.add(lbl)
+                b.connect("clicked", lambda _: (pop.popdown(), cb()))
+                box.pack_start(b, False, False, 0)
+
+            add_item("New Tab                    Ctrl+T", lambda: self.add_tab("neuxon://start"))
+            add_item("New Private Window    Ctrl+Shift+N", lambda: subprocess.Popen([sys.argv[0], "--private"], start_new_session=True))
+            add_item("Reopen Closed Tab     Ctrl+Shift+T", self.reopen_closed_tab)
+            box.pack_start(Gtk.Separator(), False, False, 4)
+            add_item("Bookmarks             Ctrl+Shift+B", lambda: self.add_tab("neuxon://bookmarks"))
+            add_item("Toggle Bookmarks Bar", self.toggle_bookmarks_bar)
+            add_item("History                    Ctrl+H", lambda: self.add_tab("neuxon://history"))
+            add_item("Downloads                  Ctrl+J", lambda: self.add_tab("neuxon://downloads"))
+            add_item("Find in Page               Ctrl+F", self.show_find)
+            box.pack_start(Gtk.Separator(), False, False, 4)
+            zoom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            for lbl, delta in (("Zoom -", -0.1), ("100%", 0.0), ("Zoom +", 0.1)):
+                zb = Gtk.Button(label=lbl)
+                zb.connect("clicked", lambda _, d=delta: self.adjust_zoom(d))
+                zoom_row.pack_start(zb, True, True, 0)
+            box.pack_start(zoom_row, False, False, 0)
+            add_item("Fullscreen                    F11", self.toggle_fullscreen)
+            add_item("Browser Settings", lambda: self.add_tab("neuxon://settings"))
+            if _chromium_available():
+                add_item("Open Page in Chromium", self.open_in_chromium)
+            box.pack_start(Gtk.Separator(), False, False, 4)
+            add_item("Quit Neuxon Web            Ctrl+Q", self.destroy)
+            box.show_all()
+            pop.add(box)
+            return pop
+
+        def _init_shield_filter(self):
+            rules_bytes = GLib.Bytes.new(build_adblock_rules_json().encode("utf-8"))
+            def on_saved(fstore, res, _data):
+                try:
+                    self.shield_filter = fstore.save_finish(res)
+                    self._sync_shield_filter()
+                except Exception:
+                    self.shield_filter = None
+            try:
+                self.filter_store.save("neuxon-shield", rules_bytes, None, on_saved, None)
+            except Exception:
+                self.shield_filter = None
+
+        def _sync_shield_filter(self):
+            if not self.shield_filter:
+                return
+            self.ucm.remove_filter(self.shield_filter)
+            if store.settings.get("shield_enabled", True):
+                self.ucm.add_filter(self.shield_filter)
+
+        def _sync_dark_css(self):
+            try:
+                self.ucm.remove_all_style_sheets()
+                if store.settings.get("dark_pages", False):
+                    self.ucm.add_style_sheet(self.dark_style)
+            except Exception:
+                pass
+
+        def _sync_toggle_buttons(self):
+            sc = self.btn_shield.get_style_context()
+            dc = self.btn_dark.get_style_context()
+            if store.settings.get("shield_enabled", True):
+                sc.add_class("active")
+            else:
+                sc.remove_class("active")
+            if store.settings.get("dark_pages", False):
+                dc.add_class("active")
+            else:
+                dc.remove_class("active")
+            n_active = len(self.active_downloads)
+            self.btn_dl.set_label(f"↓{n_active}" if n_active else "↓")
+
+        def rebuild_bookmarks_bar(self):
+            for child in self.bm_bar.get_children():
+                self.bm_bar.remove(child)
+            if not store.settings.get("show_bookmarks_bar", True) or not store.bookmarks:
+                self.bm_bar.hide()
+                return
+            for b in store.bookmarks[:10]:
+                btn = Gtk.Button(label=(b.get("title") or b["url"])[:18])
+                btn.get_style_context().add_class("nw-bm")
+                btn.set_tooltip_text(b["url"])
+                btn.connect("clicked", lambda _, u=b["url"]: self.navigate_current(u))
+                btn.connect("button-press-event", lambda _, ev, u=b["url"]: (self.add_tab(u), True)[1] if ev.button == 2 else False)
+                self.bm_bar.pack_start(btn, False, False, 0)
+            self.bm_bar.show_all()
+
+        def _apply_webview_settings(self, view):
+            ws = view.get_settings()
+            ws.set_enable_javascript(bool(store.settings.get("javascript_enabled", True)))
+            ws.set_enable_webgl(False)
+            ws.set_enable_developer_extras(True)
+            ws.set_enable_smooth_scrolling(True)
+            ws.set_user_agent_with_application_details(APP_TITLE, VERSION)
+
+        def add_tab(self, uri="neuxon://start", switch=True):
+            view = WebKit2.WebView(web_context=self.web_ctx, user_content_manager=self.ucm)
+            self._apply_webview_settings(view)
+            view.set_background_color(Gdk.RGBA(0.02, 0.024, 0.031, 1.0))
+
+            # Tab header widget (label + close button + middle-click close)
+            ev_box = Gtk.EventBox()
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            lbl = Gtk.Label(label="New Tab")
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl.set_width_chars(16)
+            lbl.set_max_width_chars(22)
+            lbl.set_xalign(0.0)
+            btn_x = Gtk.Button(label="×")
+            btn_x.get_style_context().add_class("nw-tab-close")
+            btn_x.connect("clicked", lambda _, v=view: self.close_tab(v))
+            hbox.pack_start(lbl, True, True, 0)
+            hbox.pack_end(btn_x, False, False, 0)
+            ev_box.add(hbox)
+            ev_box.connect("button-press-event", lambda _, ev, v=view: (self.close_tab(v), True)[1] if ev.button == 2 else False)
+            ev_box.show_all()
+
+            view._tab_label = lbl
+            view.connect("notify::title", self.on_view_title)
+            view.connect("notify::uri", self.on_view_uri)
+            view.connect("notify::estimated-load-progress", self.on_view_progress)
+            view.connect("load-changed", self.on_load_changed)
+            view.connect("mouse-target-changed", self.on_mouse_target)
+            view.connect("decide-policy", self.on_decide_policy)
+            view.connect("create", self.on_create_popup)
+            view.connect("enter-fullscreen", lambda *_: (self.set_chrome_visible(False), False)[1])
+            view.connect("leave-fullscreen", lambda *_: (self.set_chrome_visible(True), False)[1])
+            view.get_find_controller().connect("counted-matches", self.on_find_counted)
+
+            idx = self.notebook.append_page(view, ev_box)
+            self.notebook.set_tab_reorderable(view, True)
+            view.show()
+            if switch:
+                self.notebook.set_current_page(idx)
+            if uri:
+                view.load_uri(uri)
+            return view
+
+        def close_tab(self, view):
+            idx = self.notebook.page_num(view)
+            if idx < 0:
+                return
+            uri = view.get_uri() or ""
+            if uri and not uri.startswith("neuxon://action/"):
+                self.closed_tabs.append(uri)
+                self.closed_tabs = self.closed_tabs[-20:]
+            self.notebook.remove_page(idx)
+            if self.notebook.get_n_pages() == 0:
+                self.destroy()
+
+        def reopen_closed_tab(self):
+            if self.closed_tabs:
+                self.add_tab(self.closed_tabs.pop())
+
+        def _cur_view(self):
+            idx = self.notebook.get_current_page()
+            return self.notebook.get_nth_page(idx) if idx >= 0 else None
+
+        def navigate_current(self, uri):
+            v = self._cur_view()
+            if v:
+                v.load_uri(uri)
+
+        def on_tab_switched(self, _nb, view, _idx):
+            self._sync_nav_for_view(view)
+
+        def _sync_nav_for_view(self, view):
+            if not view:
+                return
+            uri = view.get_uri() or ""
+            if not self.omnibox.has_focus():
+                self.omnibox.set_text(uri)
+            self.btn_back.set_sensitive(view.can_go_back())
+            self.btn_fwd.set_sensitive(view.can_go_forward())
+            self.btn_reload.set_label("■" if view.is_loading() else "↻")
+            if uri.startswith("neuxon://"):
+                self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "emblem-system-symbolic")
+            elif uri.startswith("https://"):
+                self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "security-high-symbolic")
+            elif uri.startswith("http://"):
+                self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "security-low-symbolic")
+            else:
+                self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "edit-find-symbolic")
+            star = "starred-symbolic" if store.is_bookmarked(uri) else "non-starred-symbolic"
+            self.omnibox.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, star)
+            title = view.get_title() or "Neuxon Web"
+            self.set_title(f"{title} — {APP_TITLE}{' (Private)' if self.is_private else ''}")
+
+        def on_view_title(self, view, _pspec):
+            title = view.get_title() or view.get_uri() or "New Tab"
+            view._tab_label.set_text(title)
+            if view is self._cur_view():
+                self.set_title(f"{title} — {APP_TITLE}{' (Private)' if self.is_private else ''}")
+
+        def on_view_uri(self, view, _pspec):
+            if view is self._cur_view():
+                self._sync_nav_for_view(view)
+
+        def on_view_progress(self, view, _pspec):
+            if view is not self._cur_view():
+                return
+            p = view.get_estimated_load_progress()
+            if 0.0 < p < 1.0:
+                self.progress.set_fraction(p)
+                self.progress.show()
+            else:
+                self.progress.hide()
+
+        def on_load_changed(self, view, event):
+            if view is self._cur_view():
+                self._sync_nav_for_view(view)
+            if event == WebKit2.LoadEvent.FINISHED:
+                uri = view.get_uri() or ""
+                title = view.get_title() or uri
+                store.add_history(title, uri)
+                if view is self._cur_view():
+                    self.progress.hide()
+
+        def on_mouse_target(self, _view, hit, _mods):
+            if hit.context_is_link():
+                self.status_lbl.set_text(hit.get_link_uri() or "")
+                self.status_lbl.show()
+            else:
+                self.status_lbl.hide()
+
+        def on_omnibox_activate(self, entry):
+            dest = resolve_input(entry.get_text(), store.settings.get("search_engine", "duckduckgo"))
+            self.navigate_current(dest)
+            v = self._cur_view()
+            if v:
+                v.grab_focus()
+
+        def on_omnibox_icon_press(self, _entry, pos, _ev):
+            if pos == Gtk.EntryIconPosition.SECONDARY:
+                self.toggle_current_bookmark()
+
+        def toggle_current_bookmark(self):
+            v = self._cur_view()
+            if not v:
+                return
+            uri = v.get_uri() or ""
+            if not uri or uri.startswith("neuxon://action/"):
+                return
+            store.toggle_bookmark(v.get_title() or uri, uri)
+            self._sync_nav_for_view(v)
+            self.rebuild_bookmarks_bar()
+
+        def on_reload_or_stop(self, _):
+            v = self._cur_view()
+            if not v:
+                return
+            if v.is_loading():
+                v.stop_loading()
+            else:
+                v.reload()
+
+        def on_toggle_shield(self, _):
+            store.settings["shield_enabled"] = not store.settings.get("shield_enabled", True)
+            store.save_settings()
+            self._sync_shield_filter()
+            self._sync_toggle_buttons()
+            v = self._cur_view()
+            if v:
+                v.reload()
+
+        def on_toggle_dark(self, _):
+            store.settings["dark_pages"] = not store.settings.get("dark_pages", False)
+            store.save_settings()
+            self._sync_dark_css()
+            self._sync_toggle_buttons()
+
+        def toggle_bookmarks_bar(self):
+            store.settings["show_bookmarks_bar"] = not store.settings.get("show_bookmarks_bar", True)
+            store.save_settings()
+            self.rebuild_bookmarks_bar()
+
+        def on_open_menu(self, _):
+            self.menu_popover.popup()
+
+        def show_find(self):
+            self.find_bar.show_all()
+            self.find_entry.grab_focus()
+
+        def hide_find(self):
+            self.find_bar.hide()
+            v = self._cur_view()
+            if v:
+                v.get_find_controller().search_finish()
+                v.grab_focus()
+
+        def run_find(self, reset=False, forward=True):
+            v = self._cur_view()
+            if not v:
+                return
+            fc = v.get_find_controller()
+            txt = self.find_entry.get_text()
+            if not txt:
+                fc.search_finish()
+                self.find_count.set_text("")
+                return
+            if reset:
+                fc.count_matches(txt, WebKit2.FindOptions.CASE_INSENSITIVE, 999)
+                fc.search(txt, WebKit2.FindOptions.CASE_INSENSITIVE | WebKit2.FindOptions.WRAP_AROUND, 999)
+            elif forward:
+                fc.search_next()
+            else:
+                fc.search_previous()
+
+        def on_find_counted(self, _fc, count):
+            self.find_count.set_text(f"{count} match{'es' if count != 1 else ''}")
+
+        def adjust_zoom(self, delta):
+            v = self._cur_view()
+            if not v:
+                return
+            z = 1.0 if delta == 0.0 else max(0.5, min(3.0, round(v.get_zoom_level() + delta, 2)))
+            v.set_zoom_level(z)
+
+        def set_chrome_visible(self, show):
+            self.notebook.set_show_tabs(show)
+            self.toolbar.set_visible(show)
+            if show:
+                self.rebuild_bookmarks_bar()
+            else:
+                self.bm_bar.hide()
+
+        def toggle_fullscreen(self):
+            self.is_fullscreen = not self.is_fullscreen
+            if self.is_fullscreen:
+                self.fullscreen()
+            else:
+                self.unfullscreen()
+
+        def open_in_chromium(self):
+            chrom = _chromium_available()
+            v = self._cur_view()
+            uri = (v.get_uri() if v else "") or "https://duckduckgo.com/"
+            if uri.startswith("neuxon://"):
+                uri = "https://duckduckgo.com/"
+            if chrom:
+                subprocess.Popen(["/usr/local/bin/neuxon-browser", "--chromium", uri], start_new_session=True)
+
+        def on_neuxon_scheme(self, request):
+            uri = request.get_uri()
+            html_doc = render_internal_page(uri, store, private=self.is_private).encode("utf-8")
+            stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(html_doc))
+            request.finish(stream, len(html_doc), "text/html; charset=utf-8")
+
+        def _handle_internal_action(self, view, uri):
+            parsed = urllib.parse.urlparse(uri)
+            act = parsed.path.lstrip("/").lower()
+            qs = urllib.parse.parse_qs(parsed.query)
+            if act == "add-bookmark":
+                t = qs.get("title", [""])[0]
+                u = qs.get("url", [""])[0]
+                if u:
+                    store.add_bookmark(t, u)
+                    self.rebuild_bookmarks_bar()
+                view.load_uri("neuxon://bookmarks")
+            elif act == "del-bookmark":
+                u = qs.get("url", [""])[0]
+                if u:
+                    store.delete_bookmark(u)
+                    self.rebuild_bookmarks_bar()
+                view.load_uri("neuxon://bookmarks")
+            elif act == "clear-history":
+                store.clear_history()
+                view.load_uri("neuxon://history")
+            elif act == "clear-downloads":
+                store.clear_completed_downloads()
+                view.load_uri("neuxon://downloads")
+            elif act == "open-downloads-dir":
+                subprocess.Popen(["/usr/local/bin/neuxon-files", DOWNLOADS_DIR], start_new_session=True)
+            elif act == "set-engine":
+                eng = qs.get("engine", ["duckduckgo"])[0]
+                if eng in SEARCH_ENGINES:
+                    store.settings["search_engine"] = eng
+                    store.save_settings()
+                view.load_uri("neuxon://settings")
+            elif act == "toggle-setting":
+                key = qs.get("key", [""])[0]
+                if key in ("shield_enabled", "dark_pages", "show_bookmarks_bar", "javascript_enabled"):
+                    store.settings[key] = not store.settings.get(key, False)
+                    store.save_settings()
+                    if key == "shield_enabled":
+                        self._sync_shield_filter()
+                    elif key == "dark_pages":
+                        self._sync_dark_css()
+                    elif key == "show_bookmarks_bar":
+                        self.rebuild_bookmarks_bar()
+                    elif key == "javascript_enabled":
+                        for i in range(self.notebook.get_n_pages()):
+                            self._apply_webview_settings(self.notebook.get_nth_page(i))
+                    self._sync_toggle_buttons()
+                view.load_uri("neuxon://settings")
+            elif act == "clear-data":
+                store.clear_history()
+                self.web_ctx.get_website_data_manager().clear(
+                    WebKit2.WebsiteDataTypes.ALL, 0, None, None, None
+                )
+                view.load_uri("neuxon://settings")
+
+        def on_decide_policy(self, view, decision, decision_type):
+            if decision_type == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                action = decision.get_navigation_action()
+                uri = action.get_request().get_uri() or ""
+                if uri.startswith("neuxon://action/"):
+                    current_uri = view.get_uri() or ""
+                    # Strict origin guard: external sites may NEVER trigger internal browser actions
+                    if current_uri.startswith("neuxon://"):
+                        self._handle_internal_action(view, uri)
+                    decision.ignore()
+                    return True
+                # Fallback host blocker if compiled content filter isn't loaded
+                if not self.shield_filter and store.settings.get("shield_enabled", True) and is_blocked_url(uri):
+                    decision.ignore()
+                    return True
+                if uri.startswith(("mailto:", "tel:")):
+                    subprocess.Popen(["xdg-open", uri], start_new_session=True)
+                    decision.ignore()
+                    return True
+            elif decision_type == WebKit2.PolicyDecisionType.RESPONSE:
+                if not decision.is_mime_type_supported():
+                    decision.download()
+                    return True
+            return False
+
+        def on_create_popup(self, _view, navigation_action):
+            req = navigation_action.get_request()
+            uri = req.get_uri() or ""
+            if uri:
+                return self.add_tab("", switch=True)
+            return None
+
+        def on_download_started(self, _ctx, download):
+            rec = {"filename": "download", "path": DOWNLOADS_DIR, "size": 0, "progress": 0, "status": "Active"}
+            store.downloads.insert(0, rec)
+            self.active_downloads[download] = rec
+            self._sync_toggle_buttons()
+
+            def on_dest(dl, suggested):
+                dest = _unique_download_path(DOWNLOADS_DIR, suggested)
+                rec["filename"] = os.path.basename(dest)
+                rec["path"] = dest
+                dl.set_destination(Gio.File.new_for_path(dest).get_uri())
+                return True
+
+            def on_recv(dl, _length):
+                rec["size"] = dl.get_received_data_length()
+                rec["progress"] = int(dl.get_estimated_progress() * 100)
+
+            def on_finish(dl):
+                rec["progress"] = 100
+                rec["status"] = "Done"
+                rec["size"] = dl.get_received_data_length()
+                self.active_downloads.pop(dl, None)
+                store.save_downloads()
+                self._sync_toggle_buttons()
+                subprocess.Popen(
+                    ["notify-send", "Neuxon Web", f"Downloaded: {rec['filename']}"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+
+            def on_fail(dl, _err):
+                rec["status"] = "Failed"
+                self.active_downloads.pop(dl, None)
+                store.save_downloads()
+                self._sync_toggle_buttons()
+
+            download.connect("decide-destination", on_dest)
+            download.connect("received-data", on_recv)
+            download.connect("finished", on_finish)
+            download.connect("failed", on_fail)
+
+        def on_key_press(self, _, event):
+            ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+            shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            low = Gdk.keyval_to_lower(event.keyval)
+            if low == Gdk.KEY_F11:
+                self.toggle_fullscreen(); return True
+            if low == Gdk.KEY_F5:
+                v = self._cur_view()
+                if v: v.reload()
+                return True
+            if low == Gdk.KEY_Escape:
+                if self.find_bar.get_visible():
+                    self.hide_find(); return True
+                v = self._cur_view()
+                if v and v.is_loading():
+                    v.stop_loading(); return True
+            if alt and low == Gdk.KEY_Left:
+                v = self._cur_view()
+                if v: v.go_back()
+                return True
+            if alt and low == Gdk.KEY_Right:
+                v = self._cur_view()
+                if v: v.go_forward()
+                return True
+            if (ctrl and low == Gdk.KEY_l) or (alt and low == Gdk.KEY_d):
+                self.omnibox.grab_focus(); self.omnibox.select_region(0, -1); return True
+            if ctrl and shift and low == Gdk.KEY_t:
+                self.reopen_closed_tab(); return True
+            if ctrl and shift and low == Gdk.KEY_n:
+                subprocess.Popen([sys.argv[0], "--private"], start_new_session=True); return True
+            if ctrl and shift and low == Gdk.KEY_b:
+                self.add_tab("neuxon://bookmarks"); return True
+            if ctrl and low == Gdk.KEY_t:
+                self.add_tab("neuxon://start"); self.omnibox.grab_focus(); return True
+            if ctrl and low == Gdk.KEY_w:
+                v = self._cur_view()
+                if v: self.close_tab(v)
+                return True
+            if ctrl and low == Gdk.KEY_q:
+                self.destroy(); return True
+            if ctrl and low == Gdk.KEY_r:
+                v = self._cur_view()
+                if v: v.reload()
+                return True
+            if ctrl and low == Gdk.KEY_d:
+                self.toggle_current_bookmark(); return True
+            if ctrl and low == Gdk.KEY_h:
+                self.add_tab("neuxon://history"); return True
+            if ctrl and low == Gdk.KEY_j:
+                self.add_tab("neuxon://downloads"); return True
+            if ctrl and low == Gdk.KEY_f:
+                self.show_find(); return True
+            if ctrl and low in (Gdk.KEY_plus, Gdk.KEY_equal):
+                self.adjust_zoom(0.1); return True
+            if ctrl and low == Gdk.KEY_minus:
+                self.adjust_zoom(-0.1); return True
+            if ctrl and low == Gdk.KEY_0:
+                self.adjust_zoom(0.0); return True
+            if ctrl and low in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+                n = self.notebook.get_n_pages()
+                if n > 1:
+                    cur = self.notebook.get_current_page()
+                    go_prev = shift or (low == Gdk.KEY_ISO_Left_Tab)
+                    self.notebook.set_current_page((cur - 1 if go_prev else cur + 1) % n)
+                return True
+            if ctrl and Gdk.KEY_1 <= low <= Gdk.KEY_9:
+                idx = low - Gdk.KEY_1
+                if idx < self.notebook.get_n_pages():
+                    self.notebook.set_current_page(idx)
+                return True
+            return False
+
+    win = NeuxonWebWindow(initial_urls, is_private=private)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    private_flag = False
+    urls = []
+    for a in args:
+        if a in ("--private", "--incognito"):
+            private_flag = True
+        else:
+            urls.append(a)
+    run_gtk(urls or None, private=private_flag)

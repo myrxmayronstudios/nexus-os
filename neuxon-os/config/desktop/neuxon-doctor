@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.3 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
+# Neuxon OS v5.4 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
 # Modes:
 #   --boot-check      : Silent pre-flight repair before compositor start
 #   --daemon          : Runtime watchdog supervising bars, audio & 6 widgets
@@ -370,7 +370,7 @@ daemon_mode() {
 # ----------------------------------------------------------------------------
 print_report() {
     echo "========================================================================"
-    echo "  NEUXON OS v5.3 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
+    echo "  NEUXON OS v5.4 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
     echo "========================================================================"
 
     check_line() {
@@ -448,8 +448,8 @@ print_report() {
         check_line "Waybar Config Files" "ERR" "missing"
     fi
 
-    if [ -x /usr/local/bin/neuxon-calc ] && [ -x /usr/local/bin/neuxon-notes ] && [ -x /usr/local/bin/neuxon-settings ]; then
-        check_line "Core App Suite" "OK" "executable"
+    if [ -x /usr/local/bin/neuxon-web ] && [ -x /usr/local/bin/neuxon-calc ] && [ -x /usr/local/bin/neuxon-notes ] && [ -x /usr/local/bin/neuxon-settings ]; then
+        check_line "Core App Suite" "OK" "executable (incl. Neuxon Web)"
     else
         check_line "Core App Suite" "WARN" "missing executable bit"
     fi

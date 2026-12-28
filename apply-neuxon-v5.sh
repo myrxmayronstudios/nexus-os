@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.3 — Master In-Place Flagship Deployment & Patch Engine
+# Neuxon OS v5.4 — Master In-Place Flagship Deployment & Patch Engine
 # Platform: Raspberry Pi 3B+ (ARM64, Cortex-A53, VideoCore IV vc4-kms-v3d)
 # Usage: sudo bash apply-neuxon-v5.sh
 # ============================================================================
@@ -14,7 +14,7 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 echo -e "${BOLD}${CYAN}╔════════════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║     NEUXON OS v5.3 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
+echo -e "${BOLD}${CYAN}║     NEUXON OS v5.4 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
 echo -e "${BOLD}${CYAN}╚════════════════════════════════════════════════════════════════════════╝${NC}"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -48,7 +48,9 @@ if command -v apt-get >/dev/null 2>&1; then
         lxpolkit pipewire pipewire-pulse pipewire-alsa libspa-0.2-modules wireplumber \
         alsa-utils pavucontrol systemd-timesyncd wireless-regdb iw \
         exfatprogs ntfs-3g zip unzip p7zip-full parted cloud-guest-utils \
-        python3-gi gir1.2-gtk-3.0 python3-pil libglib2.0-bin \
+        python3-gi gir1.2-gtk-3.0 libwebkit2gtk-4.1-0 gir1.2-webkit2-4.1 glib-networking \
+        gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+        python3-pil libglib2.0-bin \
         fonts-jetbrains-mono fonts-noto-color-emoji papirus-icon-theme || true
     apt-get install -y --no-install-recommends raspi-utils 2>/dev/null || true
     systemctl unmask systemd-timesyncd.service 2>/dev/null || true
@@ -58,7 +60,7 @@ elif command -v apk >/dev/null 2>&1; then
     apk add --no-cache \
         labwc waybar foot fuzzel btop mako swaybg swaylock swayidle \
         grim slurp wl-clipboard wtype pcmanfm py3-gobject3 \
-        gtk+3.0 py3-pillow font-jetbrains-mono
+        gtk+3.0 webkit2gtk-4.1 py3-pillow font-jetbrains-mono
 fi
 
 echo -e "${BLUE}[ 2/7 ] Backing up Existing User Configuration...${NC}"
@@ -115,7 +117,7 @@ update-desktop-database /usr/share/applications 2>/dev/null || true
 echo -e "${BLUE}[ 4/7 ] Installing Scripts & Safe btop Wrapper...${NC}"
 SCRIPTS=(
     neuxon-doctor neuxon-launch neuxon-menu neuxon-session.sh
-    neuxon-browser neuxon-files neuxon-notes neuxon-settings
+    neuxon-web neuxon-browser neuxon-files neuxon-notes neuxon-settings
     neuxon-lock neuxon-idle neuxon-screenshot neuxon-ws neuxon-layout
     neuxon-btop-open neuxon-btop-widget neuxon-btop-gadget
     neuxon-gen-wallpaper neuxon-sysinfo-widget neuxon-telemetry-widget
@@ -178,7 +180,7 @@ python3 -c "import xml.etree.ElementTree as ET; ET.parse('${TARGET_HOME}/.config
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('${TARGET_HOME}/.config/labwc/menu.xml')" >/dev/null 2>&1 || MENU_OK=0
 python3 -c "import json; json.load(open('${TARGET_HOME}/.config/waybar/config-top.jsonc'))" >/dev/null 2>&1 || TOP_OK=0
 python3 -c "import json; json.load(open('${TARGET_HOME}/.config/waybar/config-dock.jsonc'))" >/dev/null 2>&1 || DOCK_OK=0
-for p in /usr/local/bin/neuxon-calc /usr/local/bin/neuxon-notes /usr/local/bin/neuxon-settings /usr/local/bin/neuxon-power /usr/local/bin/neuxon-layout /usr/local/bin/neuxon-gen-wallpaper; do
+for p in /usr/local/bin/neuxon-web /usr/local/bin/neuxon-calc /usr/local/bin/neuxon-notes /usr/local/bin/neuxon-settings /usr/local/bin/neuxon-power /usr/local/bin/neuxon-layout /usr/local/bin/neuxon-gen-wallpaper; do
     [ -f "$p" ] && (python3 -m py_compile "$p" >/dev/null 2>&1 || PY_OK=0)
 done
 
@@ -195,7 +197,7 @@ fi
 
 echo ""
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
-echo -e "${BOLD}${GREEN}             NEUXON OS v5.3 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
+echo -e "${BOLD}${GREEN}             NEUXON OS v5.4 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
 [ $RC_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc rc.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc rc.xml"
 [ $MENU_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc menu.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc menu.xml"

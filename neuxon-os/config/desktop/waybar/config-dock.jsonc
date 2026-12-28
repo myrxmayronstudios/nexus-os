@@ -20,7 +20,7 @@
         ],
         "custom/dock-browser": {
             "format": "◈ Web",
-            "tooltip-format": "Chromium Web Browser",
+            "tooltip-format": "Neuxon Web Browser (Native WebKit2)",
             "on-click": "/usr/local/bin/neuxon-browser"
         },
         "custom/dock-files": {

@@ -111,7 +111,7 @@
 <body>
     <div class="container">
         <div class="clock" id="clk">00:00</div>
-        <div class="date" id="dt">NEUXON OS v5.1 // OBSIDIAN</div>
+        <div class="date" id="dt">NEUXON OS v5.4 // OBSIDIAN</div>
 
         <form action="https://duckduckgo.com/" method="GET" class="search-box">
             <input type="text" name="q" placeholder="◆ Search DuckDuckGo..." autofocus autocomplete="off">
@@ -129,7 +129,7 @@
         </div>
 
         <div class="footer">
-            NEUXON OS v5.1 · RPi3B+ ARM64 · VideoCore IV vc4-kms-v3d · Labwc Wayland
+            NEUXON OS v5.4 · RPi3B+ ARM64 · VideoCore IV vc4-kms-v3d · Labwc Wayland
         </div>
     </div>
     <script>
@@ -140,7 +140,7 @@
             document.getElementById('clk').textContent = hh + ':' + mm;
             document.getElementById('dt').textContent =
                 d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase()
-                + '  //  NEUXON OS v5.1';
+                + '  //  NEUXON OS v5.4';
         }
         tick();
         setInterval(tick, 10000);

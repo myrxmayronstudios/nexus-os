@@ -108,6 +108,13 @@ apt-get install -y --no-install-recommends \
     libgtk-3-0 \
     python3-gi \
     gir1.2-gtk-3.0 \
+    libwebkit2gtk-4.1-0 \
+    gir1.2-webkit2-4.1 \
+    glib-networking \
+    gstreamer1.0-plugins-base \
+    gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-bad \
+    gstreamer1.0-libav \
     python3-pil \
     gtk-update-icon-cache
 
@@ -247,6 +254,7 @@ echo "[STAGE-03] Installing Neuxon utilities, self-healing supervisor & widgets.
 for util in neuxon-doctor \
             neuxon-launch \
             neuxon-menu \
+            neuxon-web \
             neuxon-browser \
             neuxon-files \
             neuxon-notes \
