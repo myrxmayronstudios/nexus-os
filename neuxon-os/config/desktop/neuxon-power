@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS v5.1 - Stealth 16-Bit Obsidian Power & Session Dialog
-Native Wayland GTK3 Dialog with width-safe Curses fallback.
+Neuxon OS v5.2 - Stealth 16-Bit Obsidian Power & Session Dialog
+Toggleable singleton: invoking a second time cleanly closes the open dialog.
+Closes immediately via [×], Cancel, Esc, q, Ctrl+W, Ctrl+Q, or clicking outside.
 """
 import os
+import signal
 import subprocess
 import sys
+
+PID_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "neuxon-power.pid")
 
 ACTIONS = [
     {
@@ -54,7 +58,42 @@ ACTIONS = [
 ]
 
 
+def cleanup_pid():
+    try:
+        if os.path.exists(PID_FILE):
+            with open(PID_FILE, "r") as f:
+                if f.read().strip() == str(os.getpid()):
+                    os.remove(PID_FILE)
+    except Exception:
+        pass
+
+
+def toggle_existing():
+    """If an existing power dialog is alive, close it and exit (toggle behavior)."""
+    if os.path.exists(PID_FILE):
+        try:
+            with open(PID_FILE, "r") as f:
+                old_pid = int(f.read().strip())
+            if old_pid != os.getpid():
+                os.kill(old_pid, signal.SIGTERM)
+                return True
+        except ProcessLookupError:
+            try:
+                os.remove(PID_FILE)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    try:
+        with open(PID_FILE, "w") as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
+    return False
+
+
 def execute_action(action):
+    cleanup_pid()
     cmd = action.get("cmd", "")
     if cmd == "exit":
         sys.exit(0)
@@ -76,11 +115,24 @@ def run_gtk():
         background-color: #0e1218;
         border: 1px solid rgba(168, 178, 193, 0.24);
         border-radius: 6px;
-        padding: 10px 14px;
-        margin-bottom: 6px;
+        padding: 8px 12px;
+        margin-bottom: 4px;
     }
-    .header-title { color: #ffffff; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: bold; }
-    .header-sub   { color: #94a3b8; font-family: "JetBrains Mono", monospace; font-size: 10.5px; }
+    .header-title { color: #ffffff; font-family: "JetBrains Mono", monospace; font-size: 13px; font-weight: bold; }
+    .header-sub   { color: #94a3b8; font-family: "JetBrains Mono", monospace; font-size: 10px; }
+    button.close-x {
+        background-color: transparent;
+        border: 1px solid rgba(168, 178, 193, 0.24);
+        border-radius: 4px;
+        color: #cbd5e1;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        font-weight: bold;
+        min-width: 28px;
+        min-height: 28px;
+        padding: 0 6px;
+    }
+    button.close-x:hover { background-color: #5a1e1e; border-color: #f87171; color: #ffffff; }
     button.power-btn {
         background-color: #12161e;
         border: 1px solid rgba(168, 178, 193, 0.24);
@@ -104,21 +156,41 @@ def run_gtk():
 
     win = Gtk.Window(title="Neuxon Power Management")
     win.set_default_size(420, 440)
-    win.connect("destroy", Gtk.main_quit)
+    win.connect("destroy", lambda *_: (cleanup_pid(), Gtk.main_quit()))
+
+    # Allow clean close on clicking outside once window has settled
+    can_auto_close = {"ready": False}
+    GLib.timeout_add(450, lambda: (can_auto_close.__setitem__("ready", True), False)[1])
+
+    def on_focus_out(*_):
+        if can_auto_close["ready"]:
+            cleanup_pid()
+            Gtk.main_quit()
+        return False
+
+    win.connect("focus-out-event", on_focus_out)
 
     vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
     for side in ("top", "bottom", "start", "end"):
         getattr(vbox, f"set_margin_{side}")(14)
     win.add(vbox)
 
-    header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
     header_box.get_style_context().add_class("header-box")
-    lbl_title = Gtk.Label(label="⏻ NEUXON OS // SESSION CONTROL", xalign=0.5)
+    title_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    lbl_title = Gtk.Label(label="⏻ NEUXON OS // SESSION CONTROL", xalign=0.0)
     lbl_title.get_style_context().add_class("header-title")
-    lbl_sub = Gtk.Label(label="Click an action or press [1-7] / [Esc]", xalign=0.5)
+    lbl_sub = Gtk.Label(label="Press [1-7], [Esc], or click outside to close", xalign=0.0)
     lbl_sub.get_style_context().add_class("header-sub")
-    header_box.pack_start(lbl_title, False, False, 1)
-    header_box.pack_start(lbl_sub, False, False, 1)
+    title_col.pack_start(lbl_title, False, False, 0)
+    title_col.pack_start(lbl_sub, False, False, 0)
+    header_box.pack_start(title_col, True, True, 0)
+
+    btn_x = Gtk.Button(label="×")
+    btn_x.get_style_context().add_class("close-x")
+    btn_x.set_valign(Gtk.Align.CENTER)
+    btn_x.connect("clicked", lambda _: (cleanup_pid(), Gtk.main_quit()))
+    header_box.pack_end(btn_x, False, False, 0)
     vbox.pack_start(header_box, False, False, 0)
 
     for action in ACTIONS:
@@ -130,9 +202,12 @@ def run_gtk():
         vbox.pack_start(btn, False, False, 0)
 
     def on_key_press(_, event):
+        ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         low = Gdk.keyval_to_lower(event.keyval)
-        if low in (Gdk.KEY_Escape, Gdk.KEY_q):
-            sys.exit(0)
+        if low in (Gdk.KEY_Escape, Gdk.KEY_q) or (ctrl and low in (Gdk.KEY_w, Gdk.KEY_q)):
+            cleanup_pid()
+            Gtk.main_quit()
+            return True
         ch = chr(low) if 32 <= low <= 126 else ""
         for action in ACTIONS:
             if ch in (action["key"], action["shortcut"]):
@@ -215,11 +290,16 @@ def run_curses():
     try:
         curses.wrapper(main_curses)
     finally:
+        cleanup_pid()
         sys.stdout.write("\033[?1000l\033[?1002l\033[?1006l")
         sys.stdout.flush()
 
 
 if __name__ == "__main__":
+    if toggle_existing():
+        sys.exit(0)
+    # Close Start Menu (fuzzel) if open so popups never pile up
+    subprocess.run(["pkill", "-x", "fuzzel"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
         try:
             run_gtk()

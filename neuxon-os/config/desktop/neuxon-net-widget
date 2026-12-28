@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Chrono & Network Telemetry Widget (100% Real Data)
+# Neuxon OS v5.2 - Chrono & Network Telemetry Widget (100% Real Data)
 # Reads real IPs, RX/TX delta rates, Wi-Fi signal/SSID, gateway, DNS,
 # socket counts, and non-blocking async ping latency.
 # ============================================================================

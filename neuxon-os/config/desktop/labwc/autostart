@@ -56,7 +56,10 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 # --- 8. Wallpaper Initialization (respects user-selected wallpaper) ---
-WALLPAPER="/usr/share/backgrounds/neuxon-binary.png"
+WALLPAPER="/usr/share/backgrounds/neuxon/neuxon-botanical.png"
+[ -f "${WALLPAPER}" ] || WALLPAPER="/usr/share/backgrounds/neuxon-botanical.png"
+[ -f "${WALLPAPER}" ] || WALLPAPER="/usr/share/backgrounds/neuxon/default.png"
+[ -f "${WALLPAPER}" ] || WALLPAPER="/usr/share/backgrounds/neuxon-binary.png"
 if [ -f "${HOME}/.config/neuxon/wallpaper" ]; then
     SAVED_WP=$(cat "${HOME}/.config/neuxon/wallpaper" 2>/dev/null || true)
     [ -f "${SAVED_WP}" ] && WALLPAPER="${SAVED_WP}"

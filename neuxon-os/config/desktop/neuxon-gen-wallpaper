@@ -1,19 +1,100 @@
 #!/usr/bin/env python3
 """
-Neuxon OS - 16-Bit Obsidian & Silver Binary Matrix Wallpaper Generator
-Generates /usr/share/backgrounds/neuxon-binary.png (1920x1080)
-Aesthetic: Deep obsidian void (#060709), subtle faded binary/hex columns,
-subtle vignette, and centered architectural watermark banner.
+Neuxon OS v5.2 - Obsidian Botanical Halftone & Binary Matrix Wallpaper Generator
+Default output: /usr/share/backgrounds/neuxon/neuxon-botanical.png (1920x1080)
+  (and falls back cleanly to ~/.local/share/backgrounds if unprivileged).
+Pass --binary to generate /usr/share/backgrounds/neuxon-binary.png instead.
 """
-import os
-import sys
-import random
 import math
+import os
+import random
+import sys
 
-OUTPUT_PATH = "/usr/share/backgrounds/neuxon-binary.png"
+BOTANICAL_OUTPUT = "/usr/share/backgrounds/neuxon/neuxon-botanical.png"
+BINARY_OUTPUT = "/usr/share/backgrounds/neuxon-binary.png"
 FALLBACK_DIR = os.path.expanduser("~/.local/share/backgrounds")
 WIDTH = 1920
 HEIGHT = 1080
+
+
+def _draw_halftone_blossom(draw, cx, cy, outer_r, petals=5, angle_offset=0.0):
+    """Draw a pearl-white halftone dot-matrix blossom centered at (cx, cy)."""
+    step = 9
+    span = int(outer_r * 1.18)
+    for dy in range(-span, span + 1, step):
+        for dx in range(-span, span + 1, step):
+            r = math.hypot(dx, dy)
+            if r > outer_r * 1.05:
+                continue
+            ang = math.atan2(dy, dx) + angle_offset
+            lobe = 0.55 + 0.45 * abs(math.cos(ang * petals / 2.0))
+            max_r = outer_r * lobe
+            if r > max_r:
+                continue
+            norm = 1.0 - (r / max_r)
+            if r < outer_r * 0.16:
+                lum = int(190 + 60 * (1.0 - r / (outer_r * 0.16)))
+                rad = 3.1
+            else:
+                lum = int(110 + 135 * (norm ** 0.7))
+                rad = 1.2 + 2.1 * (norm ** 0.65)
+            col = (min(248, lum), min(250, lum + 2), min(255, lum + 8))
+            draw.ellipse([cx + dx - rad, cy + dy - rad, cx + dx + rad, cy + dy + rad], fill=col)
+
+
+def generate_botanical_with_pillow(target_file):
+    """Generate a minimalist obsidian botanical halftone wallpaper w/ indigo patches."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (WIDTH, HEIGHT), (4, 5, 7))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Subtle halftone ambient dot field concentrated toward corners
+    for y in range(6, HEIGHT, 12):
+        for x in range(6, WIDTH, 12):
+            nx = (x - WIDTH / 2) / (WIDTH / 2)
+            ny = (y - HEIGHT / 2) / (HEIGHT / 2)
+            edge = min(1.0, math.hypot(nx, ny))
+            if edge > 0.35:
+                alpha = int(18 * (edge - 0.35) / 0.65)
+                if alpha > 2:
+                    draw.ellipse([x - 1, y - 1, x + 1, y + 1], fill=(120, 134, 175, alpha))
+
+    # Muted twilight-indigo halftone rectangular tint accents
+    for rx, ry, rw, rh in [
+        (140, 620, 210, 210),
+        (560, 810, 150, 150),
+        (1240, 90, 190, 190),
+        (1580, 280, 210, 200),
+    ]:
+        draw.rectangle([rx, ry, rx + rw, ry + rh], fill=(58, 72, 138, 42))
+        draw.rectangle([rx + 36, ry + 36, rx + rw - 36, ry + rh - 36], fill=(82, 98, 176, 30))
+
+    # Delicate halftone blossom clusters framing lower-left & upper-right
+    blossoms = [
+        (360, 770, 132, 5, 0.25),
+        (230, 520, 96, 5, 0.85),
+        (600, 850, 88, 5, -0.35),
+        (1540, 320, 140, 5, 0.15),
+        (1260, 280, 98, 5, 0.90),
+        (1640, 590, 90, 5, -0.25),
+    ]
+    for cx, cy, outer_r, petals, ang in blossoms:
+        _draw_halftone_blossom(draw, cx, cy, outer_r, petals, ang)
+
+    # Minimalist fine geometric wireframe squares & tiny crosshair ticks
+    rng = random.Random(52)
+    for px, py, sz in [(495, 625, 22), (760, 700, 14), (1380, 515, 24), (1190, 445, 16)]:
+        draw.rectangle([px, py, px + sz, py + sz], outline=(185, 198, 226, 95), width=1)
+    for _ in range(42):
+        sx = rng.choice([rng.randint(80, 760), rng.randint(1140, 1840)])
+        sy = rng.randint(60, HEIGHT - 60)
+        draw.ellipse([sx - 2, sy - 2, sx + 2, sy + 2], fill=(220, 228, 245, rng.randint(55, 145)))
+
+    os.makedirs(os.path.dirname(target_file), exist_ok=True)
+    img.save(target_file, "PNG", optimize=True)
+    print(f"Generated botanical wallpaper: {target_file}")
+
 
 def generate_with_pillow(target_file):
     from PIL import Image, ImageDraw, ImageFont
@@ -127,15 +208,24 @@ def generate_with_ppm(target_file):
         print(f"Generated raw PPM fallback: {target_file}")
 
 def main():
-    target = OUTPUT_PATH
+    binary_mode = "--binary" in sys.argv
+    default_out = BINARY_OUTPUT if binary_mode else BOTANICAL_OUTPUT
+    fallback_name = "neuxon-binary.png" if binary_mode else "neuxon-botanical.png"
+    target = default_out
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        # Test writeability before generating
+        if not os.access(os.path.dirname(target), os.W_OK):
+            raise PermissionError("Target directory not writable")
     except Exception:
-        target = os.path.join(FALLBACK_DIR, "neuxon-binary.png")
+        target = os.path.join(FALLBACK_DIR, fallback_name)
         os.makedirs(os.path.dirname(target), exist_ok=True)
 
     try:
-        generate_with_pillow(target)
+        if binary_mode:
+            generate_with_pillow(target)
+        else:
+            generate_botanical_with_pillow(target)
     except Exception as e:
         print(f"Pillow generation notice: {e}, falling back to portable PPM generator")
         generate_with_ppm(target)

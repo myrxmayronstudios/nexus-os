@@ -5,7 +5,7 @@
   <menu id="root-menu" label="NEUXON OS">
     <item label="◆  Start / Search Apps (Win+Space)">
       <action name="Execute">
-        <command>fuzzel</command>
+        <command>/usr/local/bin/neuxon-menu</command>
       </action>
     </item>
 

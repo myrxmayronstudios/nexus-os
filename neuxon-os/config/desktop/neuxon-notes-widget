@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Persistent Desktop VFS Notes Widget
+# Neuxon OS v5.2 - Persistent Desktop VFS Notes Widget
 # Backed by ~/.local/share/neuxon/notes.txt with mouse & autosave.
+# Closes cleanly on editor exit (Ctrl+Q in micro / Ctrl+X in nano).
 # ============================================================================
 set -u
 
@@ -11,8 +12,8 @@ mkdir -p "${NOTES_DIR}"
 
 if [ ! -f "${NOTES_FILE}" ]; then
     cat > "${NOTES_FILE}" << 'EOF'
-=== NEUXON OS v5.1 // QUICK SHORTCUTS & NOTES ===
-* Win+Space / Win+S  : Searchable Start Menu (Fuzzel)
+=== NEUXON OS v5.2 // QUICK SHORTCUTS & NOTES ===
+* Win+Space / Win+S  : Toggle Start Menu (Fuzzel)
 * Alt+Tab            : Visual Window Switcher
 * Win+D              : Toggle Show Desktop
 * Win+E              : File Explorer (PCManFM)
@@ -29,6 +30,7 @@ if [ ! -f "${NOTES_FILE}" ]; then
 
 SCRATCHPAD:
 Click inside to edit. Changes auto-save to notes.txt.
+Press Ctrl+Q (micro) or Ctrl+X (nano) to close this widget.
 EOF
 fi
 
@@ -48,19 +50,12 @@ EOF
 fi
 
 clear
-while true; do
-    if command -v micro >/dev/null 2>&1; then
-        micro "${NOTES_FILE}"
-    elif command -v nano >/dev/null 2>&1; then
-        nano -m "${NOTES_FILE}"
-    elif command -v hx >/dev/null 2>&1; then
-        hx "${NOTES_FILE}"
-    else
-        vi "${NOTES_FILE}"
-    fi
-    printf '\n[Notes widget closed. Press Enter to reopen, or q to exit]: '
-    read -r ans || exit 0
-    if [ "${ans}" = "q" ] || [ "${ans}" = "Q" ]; then
-        exit 0
-    fi
-done
+if command -v micro >/dev/null 2>&1; then
+    exec micro "${NOTES_FILE}"
+elif command -v nano >/dev/null 2>&1; then
+    exec nano -m "${NOTES_FILE}"
+elif command -v hx >/dev/null 2>&1; then
+    exec hx "${NOTES_FILE}"
+else
+    exec vi "${NOTES_FILE}"
+fi

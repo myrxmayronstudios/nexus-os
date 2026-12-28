@@ -246,6 +246,7 @@ echo "[STAGE-03] Installing Neuxon utilities, self-healing supervisor & widgets.
 
 for util in neuxon-doctor \
             neuxon-launch \
+            neuxon-menu \
             neuxon-browser \
             neuxon-files \
             neuxon-notes \
@@ -303,14 +304,19 @@ if [ -f "${CONFIG_SRC}/btop-wrapper" ]; then
     echo "[STAGE-03] Installed /usr/local/bin/btop and symlinked /usr/bin/btop guard wrapper"
 fi
 
-# Install wallpaper asset if present, or generate it
-mkdir -p /usr/share/backgrounds
-if [ -f /tmp/neuxon-config/branding/wallpapers/neuxon-binary.png ]; then
-    cp /tmp/neuxon-config/branding/wallpapers/neuxon-binary.png /usr/share/backgrounds/neuxon-binary.png
-    echo "[STAGE-03] Installed /usr/share/backgrounds/neuxon-binary.png"
-elif [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
+# Install wallpaper assets if present, or generate default botanical wallpaper
+mkdir -p /usr/share/backgrounds /usr/share/backgrounds/neuxon
+for wp_name in neuxon-botanical.png default.png neuxon-binary.png; do
+    if [ -f "/tmp/neuxon-config/branding/wallpapers/${wp_name}" ]; then
+        cp "/tmp/neuxon-config/branding/wallpapers/${wp_name}" "/usr/share/backgrounds/${wp_name}"
+        cp "/tmp/neuxon-config/branding/wallpapers/${wp_name}" "/usr/share/backgrounds/neuxon/${wp_name}"
+        chmod 644 "/usr/share/backgrounds/${wp_name}" "/usr/share/backgrounds/neuxon/${wp_name}"
+        echo "[STAGE-03] Installed wallpaper ${wp_name}"
+    fi
+done
+if [ ! -f /usr/share/backgrounds/neuxon-botanical.png ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
     /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
-    echo "[STAGE-03] Generated /usr/share/backgrounds/neuxon-binary.png"
+    echo "[STAGE-03] Generated fallback default wallpaper"
 fi
 
 # Install all .desktop application launchers into /usr/share/applications/

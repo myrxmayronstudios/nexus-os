@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS v5.1 - Settings & Control Center (/usr/local/bin/neuxon-settings)
+Neuxon OS v5.2 - Settings & Control Center (/usr/local/bin/neuxon-settings)
 8-Tab GTK3 Control Center:
-  0. Network & Wi-Fi (nmcli scan/connect + IP/DNS/routes + nmtui)
-  1. Audio & Sound (volume slider, mute toggle, pavucontrol, alsamixer, chime)
-  2. Display & Wallpaper (dynamic wlr-randr modes/scale/rotation + save + wallpaper picker)
-  3. Desktop & Widgets (show/hide/respawn respecting hidden flag, Waybar restart, idle lock)
-  4. System & Regional (hostname, timezone, NTP status, keyboard layout, CPU governor)
-  5. Storage & USB (lsblk, df, ncdu, safe unmount)
-  6. Account & Security (change password, SSH service toggle)
+  0. Network & Wi-Fi (nmcli scan/connect w/ escaped colons + IP/DNS/routes + nmtui)
+  1. Audio & Sound (debounced volume slider, live %, mute sync, pavucontrol, alsamixer, chime)
+  2. Display & Wallpaper (dynamic wlr-randr modes/scale/rotation + save + botanical wallpaper picker)
+  3. Desktop & Widgets (show/hide/respawn respecting hidden flag, safe Waybar restart, idle lock)
+  4. System & Regional (async hostname, timezone, NTP, keyboard + setupcon, CPU governor)
+  5. Storage & USB (lsblk, df, ncdu, safe USB eject via udisksctl, Empty Trash)
+  6. Account & Security (change password, async SSH service toggle)
   7. Health & Doctor (non-blocking async neuxon-doctor --check, repair, heal log)
 """
+import json
 import os
 import re
 import shlex
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 WALLPAPER_DIRS = ["/usr/share/backgrounds", "/usr/share/backgrounds/neuxon"]
 USER_CFG_DIR = os.path.expanduser("~/.config/neuxon")
@@ -57,6 +59,9 @@ def run_gtk():
             super().__init__(title="Neuxon OS // Settings & Control Center")
             self.set_default_size(960, 640)
 
+            self._vol_timer_id = None
+            self._chime_proc = None
+
             main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             self.add(main_box)
 
@@ -67,11 +72,18 @@ def run_gtk():
             header.set_margin_end(16)
             lbl_title = Gtk.Label(xalign=0.0)
             lbl_title.set_markup(
-                "<span font='13' weight='bold' color='#FFFFFF'>◆ NEUXON OS v5.1 // CONTROL CENTER</span>\n"
+                "<span font='13' weight='bold' color='#FFFFFF'>◆ NEUXON OS v5.2 // CONTROL CENTER</span>\n"
                 "<span font='9' color='#94A3B8'>Network, Audio, Display, Desktop, System, Storage, Security &amp; Diagnostics</span>"
             )
             header.pack_start(lbl_title, True, True, 0)
+            btn_close = Gtk.Button(label="× Close")
+            btn_close.get_style_context().add_class("close-btn")
+            btn_close.set_valign(Gtk.Align.CENTER)
+            btn_close.connect("clicked", lambda _: self.destroy())
+            header.pack_end(btn_close, False, False, 0)
             main_box.pack_start(header, False, False, 0)
+
+            self.connect("key-press-event", self.on_key_press)
 
             self.notebook = Gtk.Notebook()
             self.notebook.set_tab_pos(Gtk.PositionType.LEFT)
@@ -86,12 +98,20 @@ def run_gtk():
             self.notebook.append_page(self.build_security_tab(), Gtk.Label(label=" Account & SSH ", xalign=0))
             self.notebook.append_page(self.build_health_tab(), Gtk.Label(label=" Health & Doctor ", xalign=0))
 
-            self.status_lbl = Gtk.Label(label="  Ready  ·  Neuxon OS v5.1 (RPi3B+ ARM64)", xalign=0.0)
+            self.status_lbl = Gtk.Label(label="  Ready  ·  Neuxon OS v5.2 (RPi3B+ ARM64)  ·  Ctrl+W to close", xalign=0.0)
             self.status_lbl.get_style_context().add_class("settings-status")
             main_box.pack_start(self.status_lbl, False, False, 0)
 
             if initial_tab and initial_tab.lower() in TAB_MAP:
                 self.notebook.set_current_page(TAB_MAP[initial_tab.lower()])
+
+        def on_key_press(self, _, event):
+            ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+            low = Gdk.keyval_to_lower(event.keyval)
+            if ctrl and low in (Gdk.KEY_w, Gdk.KEY_q):
+                self.destroy()
+                return True
+            return False
 
         def set_status(self, msg):
             self.status_lbl.set_text(f"  {msg}")
@@ -180,8 +200,9 @@ def run_gtk():
                 self.wifi_ssid.remove_all()
                 seen = set()
                 for line in out.splitlines():
-                    parts = line.split(":")
-                    ssid = parts[0].strip() if parts else ""
+                    parts = re.split(r"(?<!\\):", line)
+                    raw_ssid = parts[0] if parts else ""
+                    ssid = raw_ssid.replace(r"\:", ":").replace(r"\\", "\\").strip()
                     if ssid and ssid not in seen:
                         seen.add(ssid)
                         self.wifi_ssid.append_text(ssid)
@@ -191,7 +212,7 @@ def run_gtk():
                 else:
                     self.set_status("No Wi-Fi networks found (check Wi-Fi adapter / rfkill).")
                 if code != 0:
-                    self.txt_net.get_buffer().set_text(out)
+                    self.txt_net.get_buffer().set_text(out or "Wi-Fi scan failed.")
             self._run_async(task, done)
 
         def on_wifi_connect(self, _):
@@ -204,48 +225,107 @@ def run_gtk():
             if pw:
                 cmd += ["password", pw]
             self.set_status(f"Connecting to {ssid}...")
-            self._run_async(lambda: run_cmd(cmd, timeout=25), lambda r: (self.set_status(r[1] or ("Connected!" if r[0] == 0 else "Connection failed")), self.refresh_net_info()))
+
+            def done(res):
+                code, out = res
+                if code == 0:
+                    self.set_status(f"Connected to {ssid.strip()}!")
+                    self.refresh_net_info()
+                else:
+                    first_line = (out.splitlines()[0] if out else "Connection failed")[:120]
+                    self.set_status(f"Wi-Fi error: {first_line}")
+                    self.txt_net.get_buffer().set_text(f"=== WI-FI CONNECTION ERROR ===\n{out or 'nmcli returned non-zero exit status.'}")
+
+            self._run_async(lambda: run_cmd(cmd, timeout=25), done)
 
         # -------------------- TAB 1: AUDIO & SOUND --------------------
         def build_audio_tab(self):
             box = self._make_page("Audio Output & Volume", "Adjust volume, mute, or launch PipeWire/ALSA mixers.")
 
+            cur_vol, cur_muted = self._read_volume_state()
             vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             lbl = Gtk.Label(label="Master Volume:")
             self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 150, 5)
-            self.vol_scale.set_value(self._read_volume())
+            self.vol_scale.set_draw_value(False)
+            self.vol_scale.set_value(cur_vol)
             self.vol_scale.set_hexpand(True)
             self.vol_scale.connect("value-changed", self.on_vol_changed)
-            btn_mute = Gtk.Button(label="Mute / Unmute")
-            btn_mute.connect("clicked", lambda _: (run_cmd(["/usr/local/bin/neuxon-volume-status", "toggle-mute"]), self.set_status("Toggled audio mute.")))
+            self.lbl_vol_val = Gtk.Label(label="MUTED" if cur_muted else f"{cur_vol}%")
+            self.lbl_vol_val.set_width_chars(6)
+            self.btn_mute = Gtk.Button(label="Unmute" if cur_muted else "Mute")
+            self.btn_mute.connect("clicked", self.on_toggle_mute)
             vol_row.pack_start(lbl, False, False, 0)
             vol_row.pack_start(self.vol_scale, True, True, 0)
-            vol_row.pack_start(btn_mute, False, False, 0)
+            vol_row.pack_start(self.lbl_vol_val, False, False, 0)
+            vol_row.pack_start(self.btn_mute, False, False, 0)
             box.pack_start(vol_row, False, False, 0)
 
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btn_pavu = Gtk.Button(label="Open pavucontrol")
-            btn_pavu.connect("clicked", lambda _: subprocess.Popen(["pavucontrol"]) if shutil.which("pavucontrol") else self.set_status("pavucontrol not installed"))
+            btn_pavu.connect("clicked", lambda _: subprocess.Popen(["pavucontrol"], start_new_session=True) if shutil.which("pavucontrol") else self.set_status("pavucontrol not installed"))
             btn_alsa = Gtk.Button(label="Open alsamixer")
-            btn_alsa.connect("clicked", lambda _: subprocess.Popen(["foot", "--app-id=neuxon-settings-cli", "-e", "alsamixer"]) if shutil.which("alsamixer") else self.set_status("alsamixer not installed"))
+            btn_alsa.connect("clicked", lambda _: subprocess.Popen(["foot", "--app-id=neuxon-settings-cli", "-e", "alsamixer"], start_new_session=True) if shutil.which("alsamixer") else self.set_status("alsamixer not installed"))
             btn_test = Gtk.Button(label="Play Test Chime")
-            btn_test.connect("clicked", lambda _: subprocess.Popen(["speaker-test", "-t", "sine", "-f", "440", "-c", "2", "-l", "1"]) if shutil.which("speaker-test") else self.set_status("speaker-test not installed"))
+            btn_test.connect("clicked", self.on_play_chime)
             for b in (btn_pavu, btn_alsa, btn_test):
                 row.pack_start(b, False, False, 0)
             box.pack_start(row, False, False, 0)
             return box
 
-        def _read_volume(self):
-            _, out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
+        def _read_volume_state(self):
+            _, out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=2)
+            muted = "[MUTED]" in out
             m = re.search(r"([0-9]+\.[0-9]+)", out)
             if m:
-                return min(150, int(float(m.group(1)) * 100 + 0.5))
-            return 50
+                return min(150, int(float(m.group(1)) * 100 + 0.5)), muted
+            return 50, muted
+
+        def _sync_vol_ui(self):
+            vol, muted = self._read_volume_state()
+            self.lbl_vol_val.set_text("MUTED" if muted else f"{vol}%")
+            self.btn_mute.set_label("Unmute" if muted else "Mute")
+            return vol, muted
+
+        def on_toggle_mute(self, _):
+            self.set_status("Toggling audio mute...")
+            def done(_):
+                vol, muted = self._sync_vol_ui()
+                self.set_status(f"Audio {'muted' if muted else f'unmuted ({vol}%)'}.")
+            self._run_async(lambda: run_cmd(["/usr/local/bin/neuxon-volume-status", "toggle-mute"], timeout=3), done)
 
         def on_vol_changed(self, scale):
             val = int(scale.get_value())
-            subprocess.Popen(["/usr/local/bin/neuxon-volume-status", "set", str(val)])
-            self.set_status(f"Volume set to {val}%")
+            self.lbl_vol_val.set_text(f"{val}%")
+            if self._vol_timer_id is not None:
+                GLib.source_remove(self._vol_timer_id)
+            def apply_vol():
+                self._vol_timer_id = None
+                self._run_async(
+                    lambda: run_cmd(["/usr/local/bin/neuxon-volume-status", "set", str(val)], timeout=3),
+                    lambda _: (self._sync_vol_ui(), self.set_status(f"Volume set to {val}%")),
+                )
+                return False
+            self._vol_timer_id = GLib.timeout_add(120, apply_vol)
+
+        def on_play_chime(self, _):
+            if self._chime_proc and self._chime_proc.poll() is None:
+                self._chime_proc.terminate()
+                self._chime_proc = None
+                self.set_status("Stopped test chime.")
+                return
+            for wav in ("/usr/share/sounds/alsa/Front_Center.wav", "/usr/share/sounds/freedesktop/stereo/bell.oga"):
+                if shutil.which("pw-play") and os.path.exists(wav):
+                    self._chime_proc = subprocess.Popen(["pw-play", wav], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.set_status("Playing PipeWire test chime...")
+                    return
+            if shutil.which("speaker-test"):
+                self._chime_proc = subprocess.Popen(
+                    ["timeout", "2", "speaker-test", "-t", "sine", "-f", "440", "-c", "2", "-l", "1"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                self.set_status("Playing 440Hz test tone (2s)...")
+            else:
+                self.set_status("No audio test tool installed (pw-play / speaker-test).")
 
         # -------------------- TAB 2: DISPLAY & WALLPAPER --------------------
         def build_display_tab(self):
@@ -291,7 +371,7 @@ def run_gtk():
             btn_wp_apply.connect("clicked", self.on_apply_wp)
             btn_wp_pick = Gtk.Button(label="Browse Image...")
             btn_wp_pick.connect("clicked", self.on_browse_wp)
-            btn_wp_gen = Gtk.Button(label="Regenerate Binary Matrix")
+            btn_wp_gen = Gtk.Button(label="Regenerate Default")
             btn_wp_gen.connect("clicked", self.on_regen_wp)
             wp_row.pack_start(self.cmb_wp, True, True, 0)
             wp_row.pack_start(btn_wp_apply, False, False, 0)
@@ -307,14 +387,21 @@ def run_gtk():
         def _populate_wallpapers(self):
             self.cmb_wp.remove_all()
             self._wp_paths = []
+            seen_names = set()
+            candidates = []
             for d in WALLPAPER_DIRS:
                 if os.path.isdir(d):
                     for fn in sorted(os.listdir(d)):
                         if fn.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                             full = os.path.join(d, fn)
-                            if full not in self._wp_paths:
-                                self._wp_paths.append(full)
-                                self.cmb_wp.append_text(fn)
+                            if fn not in seen_names:
+                                seen_names.add(fn)
+                                candidates.append((fn, full))
+            # Prefer neuxon-botanical.png at the top of the picker
+            candidates.sort(key=lambda item: (0 if item[0] == "neuxon-botanical.png" else 1, item[0]))
+            for fn, full in candidates:
+                self._wp_paths.append(full)
+                self.cmb_wp.append_text(fn)
             if self._wp_paths:
                 self.cmb_wp.set_active(0)
 
@@ -389,9 +476,18 @@ def run_gtk():
             d.destroy()
 
         def on_regen_wp(self, _):
-            run_cmd(["/usr/local/bin/neuxon-gen-wallpaper"], timeout=20)
-            self._set_wallpaper("/usr/share/backgrounds/neuxon-binary.png")
-            self._populate_wallpapers()
+            self.set_status("Regenerating botanical halftone wallpaper...")
+            def task():
+                return run_cmd(["/usr/local/bin/neuxon-gen-wallpaper"], timeout=25)
+            def done(_):
+                target = "/usr/share/backgrounds/neuxon/neuxon-botanical.png"
+                if not os.path.isfile(target):
+                    target = "/usr/share/backgrounds/neuxon-botanical.png"
+                if not os.path.isfile(target):
+                    target = "/usr/share/backgrounds/neuxon-binary.png"
+                self._set_wallpaper(target)
+                self._populate_wallpapers()
+            self._run_async(task, done)
 
         # -------------------- TAB 3: DESKTOP & IDLE --------------------
         def build_widgets_tab(self):
@@ -414,13 +510,19 @@ def run_gtk():
             return box
 
         def on_restart_waybar(self, _):
-            run_cmd(["pkill", "-x", "waybar"])
-            cfg = os.path.expanduser("~/.config/waybar")
-            style = os.path.join(cfg, "style.css")
-            for name, logf in (("config-top.jsonc", "/tmp/waybar-top.log"), ("config-dock.jsonc", "/tmp/waybar-dock.log")):
-                lf = open(logf, "w")
-                subprocess.Popen(["waybar", "-c", os.path.join(cfg, name), "-s", style], stdout=lf, stderr=subprocess.STDOUT)
-            self.set_status("Waybar top bar & floating dock restarted.")
+            self.set_status("Restarting Waybar top bar & floating dock...")
+            def launch_bars():
+                cfg = os.path.expanduser("~/.config/waybar")
+                style = os.path.join(cfg, "style.css")
+                for name, logf in (("config-top.jsonc", "/tmp/waybar-top.log"), ("config-dock.jsonc", "/tmp/waybar-dock.log")):
+                    with open(logf, "w") as lf:
+                        subprocess.Popen(
+                            ["waybar", "-c", os.path.join(cfg, name), "-s", style],
+                            stdout=lf, stderr=subprocess.STDOUT, start_new_session=True,
+                        )
+                self.set_status("Waybar top bar & floating dock restarted.")
+                return False
+            self._run_async(lambda: (run_cmd(["pkill", "-x", "waybar"], timeout=3), time.sleep(0.3)), lambda _: launch_bars())
 
         def on_toggle_idle(self, chk):
             flag = os.path.join(USER_CFG_DIR, "idle-disabled")
@@ -445,7 +547,7 @@ def run_gtk():
             _, cur_host = run_cmd(["hostname"])
             self.ent_host.set_text(cur_host)
             btn_host = Gtk.Button(label="Apply")
-            btn_host.connect("clicked", lambda _: self.set_status("Hostname cannot be empty.") if not self.ent_host.get_text().strip() else self.set_status(run_cmd(["sudo", "hostnamectl", "set-hostname", self.ent_host.get_text().strip()])[1] or "Hostname updated."))
+            btn_host.connect("clicked", self.on_apply_host)
             grid.attach(self.ent_host, 1, 0, 1, 1)
             grid.attach(btn_host, 2, 0, 1, 1)
 
@@ -457,7 +559,7 @@ def run_gtk():
             _, cur_tz = run_cmd(["timedatectl", "show", "-p", "Timezone", "--value"])
             self.cmb_tz.get_child().set_text(cur_tz or "UTC")
             btn_tz = Gtk.Button(label="Apply")
-            btn_tz.connect("clicked", lambda _: self.set_status(run_cmd(["sudo", "timedatectl", "set-timezone", (self.cmb_tz.get_active_text() or "UTC").strip()])[1] or "Timezone updated."))
+            btn_tz.connect("clicked", self.on_apply_tz)
             grid.attach(self.cmb_tz, 1, 1, 1, 1)
             grid.attach(btn_tz, 2, 1, 1, 1)
 
@@ -475,36 +577,62 @@ def run_gtk():
 
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btn_ntp = Gtk.Button(label="Enable NTP Sync")
-            btn_ntp.connect("clicked", lambda _: (run_cmd(["sudo", "timedatectl", "set-ntp", "true"]), self.set_status("NTP synchronization enabled.")))
+            btn_ntp.connect("clicked", self.on_enable_ntp)
             btn_kb = Gtk.Button(label="Configure Keyboard Layout")
-            btn_kb.connect("clicked", lambda _: subprocess.Popen(["foot", "--app-id=neuxon-settings-cli", "-e", "sudo", "dpkg-reconfigure", "keyboard-configuration"]))
+            btn_kb.connect("clicked", lambda _: subprocess.Popen(
+                ["foot", "--app-id=neuxon-settings-cli", "-e", "sh", "-c", "sudo dpkg-reconfigure keyboard-configuration && sudo setupcon 2>/dev/null || true; printf '\\nDone. Press any key to close...'; read -r -n 1 _"],
+                start_new_session=True,
+            ))
             row.pack_start(btn_ntp, False, False, 0)
             row.pack_start(btn_kb, False, False, 0)
             box.pack_start(row, False, False, 0)
 
             self.txt_sys, sc = self._make_textview(180)
             box.pack_start(sc, True, True, 0)
-            _, td = run_cmd(["timedatectl", "status"])
-            self.txt_sys.get_buffer().set_text(td or "timedatectl unavailable")
+            self.refresh_sys_info()
             return box
+
+        def refresh_sys_info(self):
+            self._run_async(lambda: run_cmd(["timedatectl", "status"], timeout=4)[1], lambda td: self.txt_sys.get_buffer().set_text(td or "timedatectl unavailable"))
+
+        def on_apply_host(self, _):
+            host = self.ent_host.get_text().strip()
+            if not host:
+                self.set_status("Hostname cannot be empty.")
+                return
+            self.set_status(f"Updating hostname to {host}...")
+            self._run_async(lambda: run_cmd(["sudo", "hostnamectl", "set-hostname", host], timeout=8), lambda r: self.set_status(r[1] or "Hostname updated."))
+
+        def on_apply_tz(self, _):
+            tz = (self.cmb_tz.get_active_text() or "UTC").strip()
+            self.set_status(f"Setting timezone to {tz}...")
+            self._run_async(lambda: run_cmd(["sudo", "timedatectl", "set-timezone", tz], timeout=8), lambda r: (self.set_status(r[1] or f"Timezone set to {tz}."), self.refresh_sys_info()))
+
+        def on_enable_ntp(self, _):
+            self.set_status("Enabling NTP synchronization...")
+            self._run_async(lambda: run_cmd(["sudo", "timedatectl", "set-ntp", "true"], timeout=8), lambda r: (self.set_status(r[1] or "NTP synchronization enabled."), self.refresh_sys_info()))
 
         def on_apply_gov(self, _):
             gov = self.cmb_gov.get_active_text() or "ondemand"
             sh = f"mkdir -p /etc/neuxon && echo '{gov}' > /etc/neuxon/cpu-governor && for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -f \"$g\" ] && echo '{gov}' > \"$g\" || true; done"
-            code, out = run_cmd(["sudo", "sh", "-c", sh])
-            self.set_status(f"CPU governor set to {gov}" if code == 0 else f"Error: {out}")
+            self.set_status(f"Applying CPU governor: {gov}...")
+            self._run_async(lambda: run_cmd(["sudo", "sh", "-c", sh], timeout=8), lambda r: self.set_status(f"CPU governor set to {gov}" if r[0] == 0 else f"Error: {r[1]}"))
 
         # -------------------- TAB 5: STORAGE & USB --------------------
         def build_storage_tab(self):
-            box = self._make_page("Storage & Removable USB Drives", "Inspect mounted partitions, free disk space, or analyze disk usage.")
+            box = self._make_page("Storage & Removable USB Drives", "Inspect mounted partitions, analyze disk usage, eject USB drives, or empty Trash.")
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btn_ref = Gtk.Button(label="Refresh Drives")
             btn_ref.connect("clicked", lambda _: self.refresh_storage())
-            btn_ncdu = Gtk.Button(label="Disk Usage Analyzer (ncdu)")
-            btn_ncdu.connect("clicked", lambda _: subprocess.Popen(["/usr/local/bin/neuxon-launch", "ncdu"]))
-            btn_files = Gtk.Button(label="Open File Manager")
-            btn_files.connect("clicked", lambda _: subprocess.Popen(["/usr/local/bin/neuxon-files"]))
-            for b in (btn_ref, btn_ncdu, btn_files):
+            btn_ncdu = Gtk.Button(label="Disk Usage (ncdu)")
+            btn_ncdu.connect("clicked", lambda _: subprocess.Popen(["/usr/local/bin/neuxon-launch", "ncdu"], start_new_session=True))
+            btn_files = Gtk.Button(label="File Manager")
+            btn_files.connect("clicked", lambda _: subprocess.Popen(["/usr/local/bin/neuxon-files"], start_new_session=True))
+            btn_eject = Gtk.Button(label="Safe Eject USB")
+            btn_eject.connect("clicked", self.on_safe_eject)
+            btn_trash = Gtk.Button(label="Empty Trash")
+            btn_trash.connect("clicked", self.on_empty_trash)
+            for b in (btn_ref, btn_ncdu, btn_files, btn_eject, btn_trash):
                 row.pack_start(b, False, False, 0)
             box.pack_start(row, False, False, 0)
 
@@ -514,9 +642,78 @@ def run_gtk():
             return box
 
         def refresh_storage(self):
-            _, lsblk = run_cmd(["lsblk", "-o", "NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT"])
-            _, df_out = run_cmd(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs"])
-            self.txt_stor.get_buffer().set_text(f"=== BLOCK DEVICES ===\n{lsblk}\n\n=== FILESYSTEM USAGE ===\n{df_out}")
+            def task():
+                _, lsblk = run_cmd(["lsblk", "-o", "NAME,SIZE,FSTYPE,LABEL,RM,MOUNTPOINT"], timeout=5)
+                _, df_out = run_cmd(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs"], timeout=5)
+                return f"=== BLOCK DEVICES ===\n{lsblk}\n\n=== FILESYSTEM USAGE ===\n{df_out}"
+            self._run_async(task, lambda t: self.txt_stor.get_buffer().set_text(t))
+
+        def on_safe_eject(self, _):
+            if not shutil.which("udisksctl"):
+                self.set_status("udisksctl unavailable (udisks2 not installed).")
+                return
+            _, out = run_cmd(["lsblk", "-J", "-o", "NAME,RM,MOUNTPOINT"], timeout=5)
+            removable = []
+            try:
+                data = json.loads(out)
+                def walk(devs):
+                    for d in devs or []:
+                        if d.get("rm") and d.get("mountpoint") and d["mountpoint"] not in ("/", "/boot", "/boot/firmware"):
+                            removable.append((f"/dev/{d['name']}", d["mountpoint"]))
+                        walk(d.get("children"))
+                walk(data.get("blockdevices"))
+            except Exception:
+                pass
+            if not removable:
+                self.set_status("No mounted removable USB partitions found.")
+                return
+            dlg = Gtk.MessageDialog(
+                parent=self, flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.CANCEL,
+                text="Select a removable drive to safely unmount:",
+            )
+            box = dlg.get_content_area()
+            cmb = Gtk.ComboBoxText()
+            for dev, mp in removable:
+                cmb.append_text(f"{dev} ({mp})")
+            cmb.set_active(0)
+            box.pack_start(cmb, False, False, 8)
+            dlg.add_button("Unmount", Gtk.ResponseType.OK)
+            dlg.show_all()
+            if dlg.run() == Gtk.ResponseType.OK:
+                idx = cmb.get_active()
+                dev = removable[idx][0]
+                self.set_status(f"Unmounting {dev}...")
+                self._run_async(lambda: run_cmd(["udisksctl", "unmount", "-b", dev], timeout=10), lambda r: (self.set_status(r[1] or f"Safely unmounted {dev}."), self.refresh_storage()))
+            dlg.destroy()
+
+        def on_empty_trash(self, _):
+            md = Gtk.MessageDialog(
+                parent=self, flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK_CANCEL,
+                text="Permanently delete all items in Trash?",
+            )
+            resp = md.run()
+            md.destroy()
+            if resp != Gtk.ResponseType.OK:
+                return
+            def task():
+                if shutil.which("gio"):
+                    return run_cmd(["gio", "trash", "--empty"], timeout=15)
+                trash = os.path.expanduser("~/.local/share/Trash")
+                for sub in ("files", "info"):
+                    p = os.path.join(trash, sub)
+                    if os.path.isdir(p):
+                        for fn in os.listdir(p):
+                            fp = os.path.join(p, fn)
+                            if os.path.isdir(fp) and not os.path.islink(fp):
+                                shutil.rmtree(fp, ignore_errors=True)
+                            else:
+                                os.remove(fp)
+                return 0, "Trash emptied."
+            self._run_async(task, lambda r: (self.set_status(r[1] or "Trash emptied."), self.refresh_storage()))
 
         # -------------------- TAB 6: ACCOUNT & SECURITY --------------------
         def build_security_tab(self):
@@ -527,11 +724,11 @@ def run_gtk():
 
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btn_pw = Gtk.Button(label="Change Password (passwd)")
-            btn_pw.connect("clicked", lambda _: subprocess.Popen(["foot", "--app-id=neuxon-settings-cli", "-e", "sh", "-c", "passwd; printf '\nPress Enter to close...'; read -r _"]))
+            btn_pw.connect("clicked", lambda _: subprocess.Popen(["foot", "--app-id=neuxon-settings-cli", "-e", "sh", "-c", "passwd; printf '\nPress any key to close...'; read -r -n 1 _"], start_new_session=True))
             btn_ssh_on = Gtk.Button(label="Enable SSH")
-            btn_ssh_on.connect("clicked", lambda _: (run_cmd(["sudo", "systemctl", "enable", "--now", "ssh"]), self.refresh_ssh()))
+            btn_ssh_on.connect("clicked", lambda _: (self.set_status("Enabling SSH service..."), self._run_async(lambda: run_cmd(["sudo", "systemctl", "enable", "--now", "ssh"], timeout=10), lambda r: (self.set_status(r[1] or "SSH enabled."), self.refresh_ssh()))))
             btn_ssh_off = Gtk.Button(label="Disable SSH")
-            btn_ssh_off.connect("clicked", lambda _: (run_cmd(["sudo", "systemctl", "disable", "--now", "ssh"]), self.refresh_ssh()))
+            btn_ssh_off.connect("clicked", lambda _: (self.set_status("Disabling SSH service..."), self._run_async(lambda: run_cmd(["sudo", "systemctl", "disable", "--now", "ssh"], timeout=10), lambda r: (self.set_status(r[1] or "SSH disabled."), self.refresh_ssh()))))
             for b in (btn_pw, btn_ssh_on, btn_ssh_off):
                 row.pack_start(b, False, False, 0)
             box.pack_start(row, False, False, 0)
@@ -542,9 +739,11 @@ def run_gtk():
             return box
 
         def refresh_ssh(self):
-            _, st = run_cmd(["systemctl", "is-active", "ssh"])
-            _, en = run_cmd(["systemctl", "is-enabled", "ssh"])
-            self.txt_sec.get_buffer().set_text(f"Current User: {os.environ.get('USER', 'neuxon')}\nSSH Service : {st} (boot: {en})\n")
+            def task():
+                _, st = run_cmd(["systemctl", "is-active", "ssh"], timeout=4)
+                _, en = run_cmd(["systemctl", "is-enabled", "ssh"], timeout=4)
+                return f"Current User: {os.environ.get('USER', 'neuxon')}\nSSH Service : {st} (boot: {en})\n"
+            self._run_async(task, lambda t: self.txt_sec.get_buffer().set_text(t))
 
         # -------------------- TAB 7: HEALTH & DOCTOR --------------------
         def build_health_tab(self):
@@ -591,6 +790,8 @@ def run_gtk():
     notebook > header tab:checked { background-color: #2a3344; color: #ffffff; border-left: 2px solid #cbd5e1; }
     button { background-color: #12161e; color: #f1f5f9; border: 1px solid rgba(168, 178, 193, 0.24); border-radius: 6px; padding: 6px 12px; }
     button:hover { background-color: #2a3344; color: #ffffff; border-color: #cbd5e1; }
+    button.close-x, button.close-btn { background-color: transparent; color: #cbd5e1; border: 1px solid rgba(168, 178, 193, 0.28); border-radius: 6px; padding: 4px 12px; font-weight: bold; }
+    button.close-btn:hover { background-color: #5a1e1e; border-color: #f87171; color: #ffffff; }
     textview, textview text { background-color: #050608; color: #f1f5f9; font-family: "JetBrains Mono", monospace; font-size: 9.5pt; }
     .settings-status { background-color: #0e1218; color: #94a3b8; border-top: 1px solid rgba(168, 178, 193, 0.20); padding: 4px 8px; font-size: 9pt; }
     """

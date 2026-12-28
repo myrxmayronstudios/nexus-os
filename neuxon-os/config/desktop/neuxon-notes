@@ -334,6 +334,10 @@ def run_gtk():
             ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
             shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
             low = Gdk.keyval_to_lower(event.keyval)
+            if ctrl and low in (Gdk.KEY_w, Gdk.KEY_q):
+                if self._confirm_discard():
+                    Gtk.main_quit()
+                return True
             if ctrl and shift and low == Gdk.KEY_s:
                 self.on_save_as(None)
                 return True

@@ -477,6 +477,9 @@ def run_gtk():
     def on_key_press(_, event):
         ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         low = Gdk.keyval_to_lower(event.keyval)
+        if ctrl and low in (Gdk.KEY_w, Gdk.KEY_q):
+            Gtk.main_quit()
+            return True
         if ctrl and low == Gdk.KEY_c:
             clipboard.set_text(engine.input_val or "0", -1)
             return True

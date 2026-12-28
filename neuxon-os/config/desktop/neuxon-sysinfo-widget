@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Live Sysinfo & Shortcut Cheat Sheet Desktop Widget
+# Neuxon OS v5.2 - Live Sysinfo & Shortcut Cheat Sheet Desktop Widget
 # ============================================================================
 set -u
 
-OS_NAME="Neuxon OS v5.1 (Obsidian)"
+OS_NAME="Neuxon OS v5.2 (Obsidian)"
 if [ -f /etc/os-release ]; then
-    OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-Neuxon OS v5.1}")"
+    OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-Neuxon OS v5.2}")"
 fi
 KERNEL="$(uname -r)"
 ARCH="$(uname -m)"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Universal Fault-Tolerant Application Launcher
+# Neuxon OS v5.2 - Universal Fault-Tolerant Application Launcher
+# Includes clean toggles for menu, calendar, doctor & power popups.
 # ============================================================================
 set -u
 
@@ -13,6 +14,10 @@ APP="${1:-}"
 shift || true
 
 case "${APP}" in
+    menu|start|launcher|fuzzel)
+        exec /usr/local/bin/neuxon-menu "$@"
+        ;;
+
     browser|web|chromium|chromium-browser|google-chrome|min)
         if [ -x /usr/local/bin/neuxon-browser ]; then
             exec /usr/local/bin/neuxon-browser "$@"
@@ -97,14 +102,19 @@ case "${APP}" in
         if command -v pavucontrol >/dev/null 2>&1; then
             exec pavucontrol "$@"
         elif command -v alsamixer >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-settings --title="ALSA Audio Mixer" -e alsamixer
+            exec foot --app-id=neuxon-settings-cli --title="ALSA Audio Mixer" -e alsamixer
         else
             exec /usr/local/bin/neuxon-settings audio
         fi
         ;;
 
     calendar|cal)
-        exec foot --app-id=neuxon-calendar --title="Calendar" --window-size-chars=38x16 -e sh -c "cal -3 2>/dev/null || date; echo ''; printf 'Press Enter to close...'; read -r _"
+        # Toggle closed if already open
+        if pgrep -f -- '--app-id=neuxon-calendar([[:space:]]|$)' >/dev/null 2>&1; then
+            pkill -f -- '--app-id=neuxon-calendar([[:space:]]|$)'
+            exit 0
+        fi
+        exec foot --app-id=neuxon-calendar --title="Calendar (Press q/Esc to close)" --window-size-chars=68x14 -e sh -c 'cal -3 2>/dev/null || date "+%A, %d %B %Y %H:%M:%S %Z"; printf "\n  [Press any key to close]"; read -r -n 1 _ 2>/dev/null || read -r _'
         ;;
 
     screenshot|snip)
@@ -121,7 +131,7 @@ case "${APP}" in
         elif command -v mpv >/dev/null 2>&1; then
             exec foot --app-id=neuxon-music --window-size-chars=80x20 -e mpv --player-operation-mode=pseudo-gui "$@"
         else
-            exec foot --app-id=neuxon-music --window-size-chars=80x14 -e sh -c "echo 'No audio player installed. Run: sudo apt install cmus'; read -r _"
+            exec foot --app-id=neuxon-music --window-size-chars=80x14 -e sh -c "echo 'No audio player installed. Run: sudo apt install cmus'; read -r -n 1 _"
         fi
         ;;
 
@@ -141,7 +151,7 @@ case "${APP}" in
         elif command -v evince >/dev/null 2>&1; then
             exec evince "$@"
         else
-            exec foot --app-id=neuxon-err --window-size-chars=70x12 -e sh -c "echo 'No PDF viewer installed. Run: sudo apt install zathura'; read -r _"
+            exec foot --app-id=neuxon-err --window-size-chars=70x12 -e sh -c "echo 'No PDF viewer installed. Run: sudo apt install zathura'; read -r -n 1 _"
         fi
         ;;
 
@@ -171,14 +181,18 @@ case "${APP}" in
 
     fastfetch|sysinfo)
         if command -v fastfetch >/dev/null 2>&1; then
-            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "fastfetch; echo ''; printf 'Press Enter to exit...'; read -r _"
+            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "fastfetch; echo ''; printf '  [Press any key to close]'; read -r -n 1 _"
         else
-            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "uname -a; free -h; df -h /; echo ''; printf 'Press Enter to exit...'; read -r _"
+            exec foot --app-id=neuxon-fastfetch --title="Neuxon System Info" --window-size-chars=96x28 -e sh -c "uname -a; free -h; df -h /; echo ''; printf '  [Press any key to close]'; read -r -n 1 _"
         fi
         ;;
 
     doctor|heal)
-        exec foot --app-id=neuxon-heal --title="Neuxon Doctor Diagnostics" --window-size-chars=88x28 -e /usr/local/bin/neuxon-doctor --gui
+        if pgrep -f -- '--app-id=neuxon-heal([[:space:]]|$)' >/dev/null 2>&1; then
+            pkill -f -- '--app-id=neuxon-heal([[:space:]]|$)'
+            exit 0
+        fi
+        exec foot --app-id=neuxon-heal --title="Neuxon Doctor Diagnostics (q to close)" --window-size-chars=88x28 -e /usr/local/bin/neuxon-doctor --gui
         ;;
 
     power|exit)
@@ -187,7 +201,7 @@ case "${APP}" in
 
     *)
         if [ -z "${APP}" ]; then
-            exec fuzzel
+            exec /usr/local/bin/neuxon-menu
         fi
         if command -v "${APP}" >/dev/null 2>&1; then
             if ldd "$(command -v "${APP}")" 2>/dev/null | grep -qE "libwayland|libX11|libgtk|libQt"; then
@@ -197,7 +211,7 @@ case "${APP}" in
             fi
         else
             log_heal "Command '${APP}' not found in PATH"
-            exec foot --app-id="neuxon-err" --window-size-chars=70x12 -e sh -c "printf 'Command not found: %s\nPress Enter to exit...' \"\$1\"; read -r _" _ "${APP}"
+            exec foot --app-id="neuxon-err" --window-size-chars=70x12 -e sh -c "printf 'Command not found: %s\n  [Press any key to close]' \"\$1\"; read -r -n 1 _" _ "${APP}"
         fi
         ;;
 esac

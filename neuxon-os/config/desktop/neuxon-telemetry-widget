@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Live Hardware & Thermal Telemetry Widget (100% Real Data)
+# Neuxon OS v5.2 - Live Hardware & Thermal Telemetry Widget (100% Real Data)
 # Zero-flicker ANSI cursor home, strict box alignment, real /proc/stat CPU %.
 # ============================================================================
 set -u
@@ -126,7 +126,7 @@ while true; do
 
     printf '\033[H'
     printf '┌────────────────────────────────────────────────────────┐\033[K\n'
-    printf '│  %-52.52s  │\033[K\n' "NEUXON OS v5.1 // LIVE HARDWARE & THERMAL TELEMETRY"
+    printf '│  %-52.52s  │\033[K\n' "NEUXON OS v5.2 // LIVE HARDWARE & THERMAL TELEMETRY"
     printf '├────────────────────────────────────────────────────────┤\033[K\n'
     printf '│  %-52.52s  │\033[K\n' "SoC Temp : ${TEMP_C} $(render_bar ${TEMP_PCT}) ${TEMP_PCT}% [${TEMP_TAG}]"
     printf '│  %-52.52s  │\033[K\n' "CPU Load : ${cpu_pct}%   $(render_bar ${cpu_pct}) ${FREQ_MHZ} (${GOV})"

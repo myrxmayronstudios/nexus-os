@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Neuxon OS v5.2 - Toggleable Start Menu / App Launcher (fuzzel)
+# Clicking START or pressing Win+Space a second time CLOSES the menu cleanly.
+# ============================================================================
+set -u
+
+if pgrep -x fuzzel >/dev/null 2>&1; then
+    pkill -x fuzzel
+    exit 0
+fi
+
+# Close power dialog cleanly via its PID file so menus never overlap
+POWER_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/neuxon-power.pid"
+if [ -f "${POWER_PID_FILE}" ]; then
+    OLD_PID="$(cat "${POWER_PID_FILE}" 2>/dev/null || true)"
+    if [ -n "${OLD_PID}" ] && kill -0 "${OLD_PID}" 2>/dev/null; then
+        kill "${OLD_PID}" 2>/dev/null || true
+    fi
+    rm -f "${POWER_PID_FILE}" 2>/dev/null || true
+fi
+
+exec fuzzel "$@"

@@ -73,15 +73,20 @@ if [ -d "${CONFIG_DIR}/branding/wallpapers" ]; then
     done
 fi
 
-# Ensure default wallpaper exists
-if [ -f /usr/share/backgrounds/neuxon/default.png ]; then
+# Ensure default wallpaper exists (prefer new botanical halftone obsidian)
+if [ -f /usr/share/backgrounds/neuxon/neuxon-botanical.png ]; then
+    cp -f /usr/share/backgrounds/neuxon/neuxon-botanical.png /usr/share/backgrounds/neuxon-botanical.png
+    if [ ! -f /usr/share/backgrounds/neuxon/default.png ]; then
+        cp -f /usr/share/backgrounds/neuxon/neuxon-botanical.png /usr/share/backgrounds/neuxon/default.png
+    fi
+elif [ -f /usr/share/backgrounds/neuxon/default.png ]; then
     chmod 644 /usr/share/backgrounds/neuxon/default.png
 elif [ -f /usr/share/backgrounds/neuxon/neuxon-windows-hero.png ]; then
     ln -sfn /usr/share/backgrounds/neuxon/neuxon-windows-hero.png /usr/share/backgrounds/neuxon/default.png
 elif [ -f /usr/share/backgrounds/neuxon/neuxon-geometric-01.png ]; then
     ln -sfn /usr/share/backgrounds/neuxon/neuxon-geometric-01.png /usr/share/backgrounds/neuxon/default.png
 fi
-chmod 644 /usr/share/backgrounds/neuxon/* 2>/dev/null || true
+chmod 644 /usr/share/backgrounds/neuxon/* /usr/share/backgrounds/*.png 2>/dev/null || true
 
 echo "[STAGE-04] Wallpapers configured in /usr/share/backgrounds/neuxon/"
 

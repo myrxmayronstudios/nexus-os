@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS v5.1 - Responsive Desktop Widget Layout Adapter
-Detects the active display resolution via wlr-randr and adjusts ONLY the
-MoveTo/ResizeTo coordinates for desktop widgets in ~/.config/labwc/rc.xml
-so widgets never clip off-screen on 1366x768, 1280x720, 1024x768, or 800x480!
+Neuxon OS v5.2 - Responsive Desktop Widget Layout Adapter
+Gives the RIGHT-SIDE Notes widget generous, comfortable space at EVERY
+resolution (1080p down to 800x480) instead of crushing it into a tiny box!
 """
 import os
 import re
@@ -16,17 +15,13 @@ RC_PATH = os.path.expanduser("~/.config/labwc/rc.xml")
 
 
 def detect_resolution():
-    """Return (width, height) of primary enabled Wayland output, or None."""
     try:
         out = subprocess.check_output(["wlr-randr"], text=True, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         return None
-
-    # Prefer the line marked '(current)'
     m = re.search(r"(\d+)x(\d+)\s+px[^\n]*\(current\)", out)
     if m:
         return int(m.group(1)), int(m.group(2))
-    # Fallback: first mode line
     m = re.search(r"(\d+)x(\d+)\s+px", out)
     if m:
         return int(m.group(1)), int(m.group(2))
@@ -34,7 +29,7 @@ def detect_resolution():
 
 
 def compute_layout(width, height):
-    """Compute non-overlapping widget rectangles inside safe bar/dock margins."""
+    """Compute spacious, non-overlapping widget rectangles inside safe margins."""
     top = 34 + 10
     bottom = 56 + 8
     margin = 12
@@ -43,13 +38,13 @@ def compute_layout(width, height):
     usable_h = max(300, height - top - bottom)
 
     if width >= 1700 and height >= 950:
-        # Full 1080p Mission Control (all 6 widgets spacious)
-        col_l = 520
-        col_r = 436
+        # 1080p Mission Control — btop gets full 98 cols (802px) & right-side Notes is HUGE (590 x 720)!
+        col_l = 480
+        col_r = 590
         col_c = usable_w - col_l - col_r - 2 * gap
         row_b = 240
         row_t = usable_h - row_b - gap
-        sys_h = int(row_t * 0.43)
+        sys_h = int(row_t * 0.44)
         tel_h = row_t - sys_h - gap
         return {
             "neuxon-sysinfo":   (margin, top, col_l, sys_h),
@@ -60,22 +55,39 @@ def compute_layout(width, height):
             "neuxon-matrix":    (margin + col_l + gap, top + row_t + gap, col_c + gap + col_r, row_b),
         }
 
-    # Compact / 720p / 768p / 800x480 layout: guaranteed in-bounds, zero clipping!
-    col_l = max(240, int(usable_w * 0.34))
-    col_r = max(320, usable_w - col_l - gap)
-    row_t = max(220, int(usable_h * 0.68))
-    row_b = max(110, usable_h - row_t - gap)
-    sys_h = max(110, int(row_t * 0.46))
-    tel_h = max(110, row_t - sys_h - gap)
-    half_b = max(160, (col_r - gap) // 2)
+    if width >= 1200 and height >= 680:
+        # 1280x720 / 1366x768 / 1600x900 — spacious 2-col top (btop >=86 cols + LARGE 43% right Notes!)
+        col_l = int(usable_w * 0.56)
+        col_r = usable_w - col_l - gap
+        row_b = max(168, int(usable_h * 0.28))
+        row_t = usable_h - row_b - gap
+        bot_l1 = (col_l - gap) // 2
+        bot_l2 = col_l - gap - bot_l1
+        bot_r1 = (col_r - gap) // 2
+        bot_r2 = col_r - gap - bot_r1
+        return {
+            "neuxon-btop":      (margin, top, col_l, row_t),
+            "neuxon-notes":     (margin + col_l + gap, top, col_r, row_t),
+            "neuxon-sysinfo":   (margin, top + row_t + gap, bot_l1, row_b),
+            "neuxon-telemetry": (margin + bot_l1 + gap, top + row_t + gap, bot_l2, row_b),
+            "neuxon-net":       (margin + col_l + gap, top + row_t + gap, bot_r1, row_b),
+            "neuxon-matrix":    (margin + col_l + gap + bot_r1 + gap, top + row_t + gap, bot_r2, row_b),
+        }
 
+    # Ultra-compact (1024x768, 800x480): balanced 2-column with tall right Notes!
+    col_l = int(usable_w * 0.56)
+    col_r = usable_w - col_l - gap
+    row_b = max(110, int(usable_h * 0.28))
+    row_t = usable_h - row_b - gap
+    sys_h = int(row_t * 0.46)
+    tel_h = row_t - sys_h - gap
     return {
-        "neuxon-sysinfo":   (margin, top, col_l, sys_h),
-        "neuxon-telemetry": (margin, top + sys_h + gap, col_l, tel_h),
-        "neuxon-net":       (margin, top + row_t + gap, col_l, row_b),
-        "neuxon-btop":      (margin + col_l + gap, top, col_r, row_t),
-        "neuxon-notes":     (margin + col_l + gap, top + row_t + gap, half_b, row_b),
-        "neuxon-matrix":    (margin + col_l + gap + half_b + gap, top + row_t + gap, col_r - half_b - gap, row_b),
+        "neuxon-sysinfo":   (margin, top + row_t + gap, int(col_l * 0.50), row_b),
+        "neuxon-telemetry": (margin + int(col_l * 0.50) + gap, top + row_t + gap, col_l - int(col_l * 0.50) - gap, row_b),
+        "neuxon-btop":      (margin, top, col_l, row_t),
+        "neuxon-notes":     (margin + col_l + gap, top, col_r, row_t),
+        "neuxon-net":       (margin + col_l + gap, top + row_t + gap, col_r, int(row_b * 0.52)),
+        "neuxon-matrix":    (margin + col_l + gap, top + row_t + gap + int(row_b * 0.52) + gap, col_r, row_b - int(row_b * 0.52) - gap),
     }
 
 
@@ -110,7 +122,6 @@ def apply_layout(rc_path, width, height):
         tmp_path = rc_path + ".tmp"
         ET.indent(tree, space="  ")
         tree.write(tmp_path, encoding="UTF-8", xml_declaration=True)
-        # Re-verify written XML before replacing live rc.xml
         ET.parse(tmp_path)
         os.replace(tmp_path, rc_path)
     return changed

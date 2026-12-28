@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
+# Neuxon OS v5.2 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
 # Modes:
 #   --boot-check      : Silent pre-flight repair before compositor start
 #   --daemon          : Runtime watchdog supervising bars, audio & 6 widgets
@@ -217,7 +217,7 @@ repair_assets() {
     local notes_file="${USER_HOME}/.local/share/neuxon/notes.txt"
     if [ ! -f "${notes_file}" ]; then
         cat > "${notes_file}" << 'EOF'
-=== NEUXON OS v5.1 // QUICK SHORTCUTS & NOTES ===
+=== NEUXON OS v5.2 // QUICK SHORTCUTS & NOTES ===
 * Win+Space / Win+S  : Searchable Start Menu (Fuzzel)
 * Alt+Tab            : Visual Window Switcher
 * Win+D              : Toggle Show Desktop
@@ -246,9 +246,9 @@ EOF
         log_heal "Restored default mimeapps.list"
     fi
 
-    if [ ! -f /usr/share/backgrounds/neuxon-binary.png ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
+    if [ ! -f /usr/share/backgrounds/neuxon/neuxon-botanical.png ] && [ ! -f /usr/share/backgrounds/neuxon-botanical.png ] && [ ! -f /usr/share/backgrounds/neuxon-binary.png ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
         /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
-        log_heal "Regenerated binary matrix wallpaper"
+        log_heal "Regenerated default obsidian halftone wallpaper"
     fi
 }
 
@@ -330,12 +330,11 @@ daemon_mode() {
     if ! flock -n 9; then
         exit 0
     fi
-    log_info "NeuxonDoctor watchdog daemon active (5s interval)."
+    log_info "NeuxonDoctor watchdog daemon active (5s interval — supervises panels/notifications; never force-reopens widgets you closed)."
 
     while true; do
         sleep 5
         if ! pgrep -x labwc >/dev/null 2>&1; then
-            # Session ended cleanly
             exit 0
         fi
 
@@ -354,7 +353,6 @@ daemon_mode() {
             mako >/tmp/mako.log 2>&1 &
             log_heal "Supervised relaunch: mako"
         fi
-        spawn_missing_widgets
     done
 }
 
@@ -363,7 +361,7 @@ daemon_mode() {
 # ----------------------------------------------------------------------------
 print_report() {
     echo "========================================================================"
-    echo "  NEUXON OS v5.1 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
+    echo "  NEUXON OS v5.2 // SYSTEM HEALTH & DIAGNOSTIC REPORT"
     echo "========================================================================"
 
     check_line() {
@@ -472,11 +470,12 @@ interactive_screen() {
         echo "  [1] Run Full Pre-Flight Check & Repair Configs"
         echo "  [2] Respawn & Re-Align All 6 Desktop Widgets"
         echo "  [3] Hide Desktop Widgets"
-        echo "  [4] Regenerate Binary Matrix Wallpaper"
+        echo "  [4] Regenerate Default Botanical Halftone Wallpaper"
         echo "  [5] Restart Waybar Top Taskbar & Floating Dock"
-        echo "  [Q] Exit Diagnostics"
+        echo "  [Q] Exit Diagnostics (single keypress)"
         echo ""
-        read -r -p "Select option: " choice || break
+        read -r -n 1 -p "Select option: " choice || break
+        echo ""
         case "${choice}" in
             1)
                 boot_check
@@ -494,8 +493,11 @@ interactive_screen() {
             4)
                 /usr/local/bin/neuxon-gen-wallpaper
                 pkill -x swaybg 2>/dev/null || true
-                swaybg -i /usr/share/backgrounds/neuxon-binary.png -m fill >/dev/null 2>&1 &
-                read -r -p "Wallpaper regenerated. Press Enter to continue..." _ || break
+                WP_NEW="/usr/share/backgrounds/neuxon/neuxon-botanical.png"
+                [ -f "${WP_NEW}" ] || WP_NEW="/usr/share/backgrounds/neuxon-botanical.png"
+                [ -f "${WP_NEW}" ] || WP_NEW="/usr/share/backgrounds/neuxon-binary.png"
+                swaybg -i "${WP_NEW}" -m fill >/dev/null 2>&1 &
+                read -r -n 1 -p "Wallpaper regenerated. Press any key..." _ || break
                 ;;
             5)
                 pkill -x waybar 2>/dev/null || true
@@ -504,7 +506,7 @@ interactive_screen() {
                 waybar -c "${USER_HOME}/.config/waybar/config-dock.jsonc" -s "${USER_HOME}/.config/waybar/style.css" >/tmp/waybar-dock.log 2>&1 &
                 read -r -p "Waybar restarted. Press Enter to continue..." _ || break
                 ;;
-            q|Q|"")
+            q|Q|$'\e'|"")
                 break
                 ;;
         esac

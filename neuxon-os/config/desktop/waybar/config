@@ -30,7 +30,7 @@
         "custom/start": {
             "format": "◆ START",
             "tooltip-format": "Start Menu (Win+Space / Win+S)",
-            "on-click": "fuzzel"
+            "on-click": "/usr/local/bin/neuxon-menu"
         },
         "custom/ws1": {
             "exec": "/usr/local/bin/neuxon-ws status 1",

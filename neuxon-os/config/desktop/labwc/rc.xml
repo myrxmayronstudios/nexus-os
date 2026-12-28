@@ -34,38 +34,38 @@
 
     <!-- Widget 1: System Info & Shortcut Cheat Sheet (Top-Left) -->
     <windowRule identifier="neuxon-sysinfo" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="24" y="48" />
-      <action name="ResizeTo" width="520" height="240" />
+      <action name="MoveTo" x="12" y="44" />
+      <action name="ResizeTo" width="480" height="316" />
     </windowRule>
 
-    <!-- Widget 2: Embedded Live btop System Matrix (Top-Center) -->
+    <!-- Widget 2: Embedded Live btop System Matrix (Top-Center — 98 cols) -->
     <windowRule identifier="neuxon-btop" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="560" y="48" />
-      <action name="ResizeTo" width="880" height="560" />
+      <action name="MoveTo" x="504" y="44" />
+      <action name="ResizeTo" width="802" height="720" />
     </windowRule>
 
     <!-- Widget 3: Live Hardware & Thermal Telemetry (Middle-Left) -->
     <windowRule identifier="neuxon-telemetry" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="24" y="304" />
-      <action name="ResizeTo" width="520" height="300" />
+      <action name="MoveTo" x="12" y="372" />
+      <action name="ResizeTo" width="480" height="392" />
     </windowRule>
 
     <!-- Widget 4: Chrono, Network & Latency Matrix (Bottom-Left) -->
     <windowRule identifier="neuxon-net" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="24" y="620" />
-      <action name="ResizeTo" width="520" height="240" />
+      <action name="MoveTo" x="12" y="776" />
+      <action name="ResizeTo" width="480" height="240" />
     </windowRule>
 
-    <!-- Widget 5: VFS Notes & Persistent Scratchpad (Top-Right) -->
+    <!-- Widget 5: VFS Notes & Persistent Scratchpad (Top-Right — LARGE & SPACIOUS) -->
     <windowRule identifier="neuxon-notes" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="1460" y="48" />
-      <action name="ResizeTo" width="436" height="560" />
+      <action name="MoveTo" x="1318" y="44" />
+      <action name="ResizeTo" width="590" height="720" />
     </windowRule>
 
     <!-- Widget 6: Kernel Ring & IPC Matrix (Bottom-Right) -->
     <windowRule identifier="neuxon-matrix" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="MoveTo" x="560" y="620" />
-      <action name="ResizeTo" width="1336" height="240" />
+      <action name="MoveTo" x="504" y="776" />
+      <action name="ResizeTo" width="1404" height="240" />
     </windowRule>
 
     <!-- Catch-all for any auxiliary desktop widgets -->
@@ -157,15 +157,15 @@
   <keyboard>
     <default />
 
-    <!-- Start Menu / Searchable App Launcher (Win+Space & Win+S) -->
+    <!-- Start Menu / Searchable App Launcher Toggle (Win+Space & Win+S) -->
     <keybind key="W-space">
       <action name="Execute">
-        <command>fuzzel</command>
+        <command>/usr/local/bin/neuxon-menu</command>
       </action>
     </keybind>
     <keybind key="W-s">
       <action name="Execute">
-        <command>fuzzel</command>
+        <command>/usr/local/bin/neuxon-menu</command>
       </action>
     </keybind>
 
@@ -195,10 +195,10 @@
       </action>
     </keybind>
 
-    <!-- Quick Run / Command Launcher (Win+R) -->
+    <!-- Quick Run / Command Launcher Toggle (Win+R) -->
     <keybind key="W-r">
       <action name="Execute">
-        <command>fuzzel</command>
+        <command>/usr/local/bin/neuxon-menu</command>
       </action>
     </keybind>
 

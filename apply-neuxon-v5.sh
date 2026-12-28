@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 — Master In-Place Flagship Deployment & Patch Engine
+# Neuxon OS v5.2 — Master In-Place Flagship Deployment & Patch Engine
 # Platform: Raspberry Pi 3B+ (ARM64, Cortex-A53, VideoCore IV vc4-kms-v3d)
 # Usage: sudo bash apply-neuxon-v5.sh
 # ============================================================================
@@ -14,7 +14,7 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 echo -e "${BOLD}${CYAN}╔════════════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║     NEUXON OS v5.1 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
+echo -e "${BOLD}${CYAN}║     NEUXON OS v5.2 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
 echo -e "${BOLD}${CYAN}╚════════════════════════════════════════════════════════════════════════╝${NC}"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -114,7 +114,7 @@ update-desktop-database /usr/share/applications 2>/dev/null || true
 
 echo -e "${BLUE}[ 4/7 ] Installing Scripts & Safe btop Wrapper...${NC}"
 SCRIPTS=(
-    neuxon-doctor neuxon-launch neuxon-session.sh
+    neuxon-doctor neuxon-launch neuxon-menu neuxon-session.sh
     neuxon-browser neuxon-files neuxon-notes neuxon-settings
     neuxon-lock neuxon-idle neuxon-screenshot neuxon-ws neuxon-layout
     neuxon-btop-open neuxon-btop-widget neuxon-btop-gadget
@@ -156,7 +156,18 @@ if [ -f "${CONFIG_DIR}/btop-wrapper" ]; then
 fi
 
 echo -e "${BLUE}[ 5/7 ] Wallpaper & Font Cache...${NC}"
-[ -x /usr/local/bin/neuxon-gen-wallpaper ] && /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
+WP_SRC="${SCRIPT_DIR}/neuxon-os/config/branding/wallpapers"
+mkdir -p /usr/share/backgrounds /usr/share/backgrounds/neuxon
+if [ -d "${WP_SRC}" ]; then
+    cp -f "${WP_SRC}"/* /usr/share/backgrounds/neuxon/ 2>/dev/null || true
+    for wp in neuxon-botanical.png default.png neuxon-binary.png; do
+        [ -f "${WP_SRC}/${wp}" ] && cp -f "${WP_SRC}/${wp}" "/usr/share/backgrounds/${wp}"
+    done
+    chmod 644 /usr/share/backgrounds/neuxon/* /usr/share/backgrounds/*.png 2>/dev/null || true
+fi
+if [ ! -f /usr/share/backgrounds/neuxon-botanical.png ] && [ -x /usr/local/bin/neuxon-gen-wallpaper ]; then
+    /usr/local/bin/neuxon-gen-wallpaper >/dev/null 2>&1 || true
+fi
 fc-cache -fv >/dev/null 2>&1 || true
 
 echo -e "${BLUE}[ 6/7 ] Permissions & Self-Audit...${NC}"
@@ -184,7 +195,7 @@ fi
 
 echo ""
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
-echo -e "${BOLD}${GREEN}             NEUXON OS v5.1 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
+echo -e "${BOLD}${GREEN}             NEUXON OS v5.2 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
 echo -e "${BOLD}${GREEN}========================================================================${NC}"
 [ $RC_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc rc.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc rc.xml"
 [ $MENU_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc menu.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc menu.xml"
