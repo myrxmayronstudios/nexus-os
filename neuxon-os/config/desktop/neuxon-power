@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Neuxon OS v5.2 - Stealth 16-Bit Obsidian Power & Session Dialog
+Neuxon OS v5.2 - Session power menu dialog
 Toggleable singleton: invoking a second time cleanly closes the open dialog.
 Closes immediately via [×], Cancel, Esc, q, Ctrl+W, Ctrl+Q, or clicking outside.
 """

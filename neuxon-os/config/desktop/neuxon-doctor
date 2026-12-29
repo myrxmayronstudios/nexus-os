@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.4 - Autonomous Self-Healing Diagnostic Engine (Neuxon Doctor)
+# Neuxon OS v5.4 - config validator, repair helper, and panel watchdog
 # Modes:
 #   --boot-check      : Silent pre-flight repair before compositor start
 #   --daemon          : Runtime watchdog supervising bars, audio & 6 widgets

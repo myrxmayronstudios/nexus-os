@@ -69,7 +69,7 @@ def compute_layout(width, height):
     usable_h = max(240, height - top - bottom)
 
     if width >= 1700 and height >= 950:
-        # 1080p Mission Control — btop gets 101x41 (802x720) & right-side Notes is HUGE (590x720)!
+        # 1080p 3-column layout: btop (~101x41), notes (590x726)
         col_l = 480
         col_r = 590
         col_c = usable_w - col_l - col_r - 2 * gap

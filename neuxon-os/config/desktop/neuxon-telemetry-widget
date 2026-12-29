@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.3 - Adaptive Live Hardware & Thermal Telemetry Widget
-# 100% real data, zero-flicker ANSI cursor home, dynamic width & height!
+# Neuxon OS v5.3 - Hardware and thermal status widget
+# Reads /proc, /sys, zramctl, df, and vcgencmd; adapts to terminal size.
 # Never wraps borders or scrolls off-screen on 800x480 / 720p / 1080p.
 # ============================================================================
 set -u

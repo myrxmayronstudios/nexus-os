@@ -1,4 +1,4 @@
-//! Neuxon OS: High-Performance Rust Exokernel & macOS-Style 1-Bit Monochrome Operating System
+//! Neuxon OS: experimental no_std Rust x86_64 kernel prototype
 //! Designed for zero-latency context switches, lock-free syscall rings, and deterministic GUI responsiveness.
 
 #![no_std]
@@ -45,7 +45,7 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
     serial_println!("║      ██║╚██╗██║██╔══╝  ██║   ██║ ██╔██╗ ██║   ██║██║╚██╗██║      ║");
     serial_println!("║      ██║ ╚████║███████╗╚██████╔╝██╔╝ ██╗╚██████╔╝██║ ╚████║      ║");
     serial_println!("║      ╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝      ║");
-    serial_println!("║   NEUXON OS v3.5: 16-BIT Hi-Res & AUTONOMOUS SELF-HEALING EXOKERNEL  ║");
+    serial_println!("   Neuxon OS kernel prototype (x86_64)");
     serial_println!("╚══════════════════════════════════════════════════════════════════╝");
     serial_println!("[NEUXON-KERNEL] Bootloader handoff validated. Long mode active (x86_64).");
 

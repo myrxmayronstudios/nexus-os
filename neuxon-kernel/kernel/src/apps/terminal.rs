@@ -19,10 +19,8 @@ pub struct TerminalState {
 impl TerminalState {
     pub fn new() -> Self {
         let mut history = Vec::new();
-        history.push(String::from("╔══════════════════════════════════════════════════════════╗"));
-        history.push(String::from("║ NeuxonTerm v2.0.0 -- Zero-Latency Exokernel Console      ║"));
-        history.push(String::from("║ Type 'help' for commands, or 'neofetch' for system info. ║"));
-        history.push(String::from("╚══════════════════════════════════════════════════════════╝"));
+        history.push(String::from("NeuxonTerm (x86_64 kernel shell)"));
+        history.push(String::from("Type 'help' for commands, or 'neofetch' for system info."));
         history.push(String::from(""));
 
         Self {
@@ -42,7 +40,7 @@ impl TerminalState {
                 self.history.push(String::from("NEUXON OS v3.5 AVAILABLE COMMANDS:"));
                 self.history.push(String::from("  help       - Display this command reference"));
                 self.history.push(String::from("  neofetch   - Display Neuxon OS ASCII emblem & specs"));
-                self.history.push(String::from("  heal, fsck - Run NeuxonGuard autonomous system repair"));
+                self.history.push(String::from("  heal, fsck - Run basic VFS/subsystem checks"));
                 self.history.push(String::from("  ringstat   - Inspect lock-free syscall ring metrics"));
                 self.history.push(String::from("  ps         - Enumerate active scheduler threads"));
                 self.history.push(String::from("  mem        - Display physical & slab memory stats"));
@@ -67,7 +65,7 @@ impl TerminalState {
                 self.history.push(String::from("      ██║ ╚████║███████╗╚██████╔╝██╔╝ ██╗╚██████╔╝██║ ╚████║"));
                 self.history.push(String::from("      ╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝"));
                 self.history.push(String::from("  ─────────────────────────────────────────────────────────────"));
-                self.history.push(String::from("  OS:       Neuxon OS v3.5 (x86_64 SMP Exokernel)"));
+                self.history.push(String::from("  OS:       Neuxon OS prototype (x86_64)"));
                 self.history.push(String::from("  Kernel:   Neuxon Core #![forbid(unsafe_op_in_unsafe_fn)]"));
                 self.history.push(String::from("  Guardian: NeuxonGuard OODA Fault Recovery [HEALTH: 100%]"));
                 self.history.push(String::from("  Shell:    NeuxonTerm v3.5"));
@@ -128,7 +126,7 @@ impl TerminalState {
                 self.history.push(format!("UPTIME: {} ticks ({} seconds)", ticks, ticks / 100));
             }
             Some("uname") | Some("uname -a") => {
-                self.history.push(String::from("NeuxonOS 1.0.0-exokernel"));
+                self.history.push(String::from("NeuxonOS prototype (x86_64)"));
             }
             Some("") | None => {}
             Some(other) => {
@@ -146,7 +144,7 @@ pub fn launch(wm: &mut WindowManager) {
     }
 
     wm.spawn_window(
-        "NeuxonTerm [Exokernel Shell]",
+        "NeuxonTerm",
         "terminal",
         50,
         45,

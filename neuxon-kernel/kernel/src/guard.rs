@@ -1,6 +1,4 @@
-//! NeuxonGuard: Zero-Fault Boot Verification & Autonomous Application Self-Healing Engine
-//! Implements a closed-loop Observe-Orient-Decide-Act (OODA) fault recovery supervisor for Neuxon OS.
-//! Supervises PID 1 (NeuxonDoctor), provides golden shadow VFS restoration, and prevents kernel/application panics.
+//! Boot-time checks and seeded in-memory VFS entries.
 
 use alloc::format;
 use alloc::string::String;
@@ -25,19 +23,19 @@ pub struct GoldenInode {
 pub static GOLDEN_SHADOW_INODES: &[GoldenInode] = &[
     GoldenInode {
         path: "/sys/version",
-        content: b"NeuxonOS 3.5.0-exokernel (16-Bit Obsidian & Silver Edition)\n",
+        content: b"NeuxonOS prototype (x86_64)\n",
     },
     GoldenInode {
         path: "/sys/kernel_cmdline",
-        content: b"BOOT_IMAGE=/boot/vmlinuz root=PARTUUID=neuxon-01 ro quiet guard=active hidpi=2x 16bit=true dock=macos\n",
+        content: b"BOOT_IMAGE=/boot/vmlinuz root=PARTUUID=neuxon-01 ro quiet\n",
     },
     GoldenInode {
         path: "/sys/notes.txt",
-        content: b"=== NEUXON OS 3.5 PERSISTENT WORKSPACE ===\n- Architecture: 16-Bit Obsidian & Silver Exokernel\n- NeuxonGuard: Autonomous OODA Supervisor (PID 1 NeuxonDoctor)\n- Display Server: 120fps NeuxonWM with Spring Physics & Clamping\n- Syscall Engine: Lock-Free Dual-Ring Buffer (0.0002ms Latency)\n",
+        content: b"Neuxon OS prototype notes\n- Kernel: x86_64 no_std Rust\n- Display: framebuffer desktop prototype\n",
     },
     GoldenInode {
         path: "/sys/heal.log",
-        content: b"[BOOT] NeuxonGuard Stage-0/Stage-1 boot diagnostic completed with 0 errors.\n",
+        content: b"[boot] initial VFS check completed.\n",
     },
     GoldenInode {
         path: "/bin/sh",
@@ -122,28 +120,24 @@ impl NeuxonBootGuard {
             serial_println!("[NeuxonGuard] ✓ VFS inode tree 100% integral.");
         }
 
-        // Step 4: HiDPI 16-Bit Display Server Framebuffer Allocation
-        serial_println!("[NeuxonGuard] 4/5 Validating HiDPI 16-Bit Framebuffer allocation...");
+        // Step 4: Framebuffer Allocation
+        serial_println!("[guard] 4/5 Checking framebuffer allocation...");
         let display_guard = crate::gui::framebuffer::DISPLAY.lock();
         if let Some(ref disp) = *display_guard {
             serial_println!(
-                "[NeuxonGuard] ✓ 16-Bit Obsidian & Silver display server confirmed ({}x{}).",
+                "[guard] framebuffer ready ({}x{}).",
                 disp.width(),
                 disp.height()
             );
         } else {
-            serial_println!("[NeuxonGuard] ⚠️ Display server not yet bound to hardware VRAM.");
+            serial_println!("[guard] framebuffer not yet bound.");
         }
         drop(display_guard);
 
-        // Step 5: Process Watchdog (PID 1 NeuxonDoctor) Initialization
-        serial_println!("[NeuxonGuard] 5/5 Spawning PID 1 NeuxonDoctor fault-boundary supervisor...");
+        // Step 5: Watchdog flag
+        serial_println!("[guard] 5/5 Enabling watchdog flag...");
         WATCHDOG_ACTIVE.store(true, Ordering::SeqCst);
-        serial_println!("[NeuxonGuard] ✓ PID 1 NeuxonDoctor active. Zero-fault protection enabled.");
-
-        serial_println!("╔══════════════════════════════════════════════════════════════════╗");
-        serial_println!("║ [NeuxonGuard] BOOT INTEGRITY: 100% VERIFIED — 0 SYSTEM FAULTS    ║");
-        serial_println!("╚══════════════════════════════════════════════════════════════════╝");
+        serial_println!("[guard] boot checks complete.");
 
         Ok(())
     }

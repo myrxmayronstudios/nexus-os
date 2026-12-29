@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.3 - Adaptive Chrono & Network Telemetry Widget (100% Real Data)
+# Neuxon OS v5.3 - Clock and network status widget
 # Dynamically adapts border width & row count to fit 800x480 / 720p / 1080p!
 # ============================================================================
 set -u

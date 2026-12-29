@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.1 - Stealth 16-Bit Obsidian Glass Labwc Autostart
+# Neuxon OS - labwc Wayland session autostart
 # Target: Raspberry Pi 3B+ (ARM64 Cortex-A53, VideoCore IV vc4-kms-v3d)
 # ============================================================================
 
@@ -141,7 +141,7 @@ if [ ! -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-widgets-hidden" ]; then
     sleep 0.1
     foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-net --title="[ 04 // CHRONO & NETWORK TELEMETRY ]" -e /usr/local/bin/neuxon-net-widget &
 
-    # Full 6-widget Mission Control only on >= 1200x680 (keeps compact displays clean & legible!)
+    # Show all 6 widgets on >= 1200x680; compact3 keeps smaller displays readable
     if [ "${WIDGET_MODE}" = "full6" ]; then
         sleep 0.1
         foot -f "${WF_FONT}" -o "main.pad=${WF_PAD}" --app-id=neuxon-sysinfo --title="[ 01 // NEUXON ARCHITECTURE & SUBSYSTEMS ]" -e /usr/local/bin/neuxon-sysinfo-widget &
@@ -152,7 +152,7 @@ if [ ! -f "${XDG_RUNTIME_DIR:-/tmp}/neuxon-widgets-hidden" ]; then
     fi
 fi
 
-# --- 15. Start Autonomous Self-Healing Watchdog ---
+# --- 15. Start panel watchdog ---
 if [ -x /usr/local/bin/neuxon-doctor ]; then
     /usr/local/bin/neuxon-doctor --daemon &
 fi

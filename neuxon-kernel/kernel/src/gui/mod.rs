@@ -1,4 +1,4 @@
-//! MonoWM: 1-Bit Monochrome & Character-Punk Graphical Compositor Subsystem
+//! Monochrome framebuffer compositor module
 
 pub mod dither;
 pub mod font;

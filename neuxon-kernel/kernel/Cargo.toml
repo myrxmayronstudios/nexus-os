@@ -3,7 +3,7 @@ name = "neuxon-kernel"
 version = "3.5.0"
 edition = "2021"
 authors = ["Neuxon OS Architect Team"]
-description = "Neuxon OS v3.5: 16-Bit Hi-Res Obsidian & Silver Exokernel with NeuxonGuard Autonomous Self-Healing"
+description = "Neuxon OS experimental x86_64 no_std Rust kernel prototype"
 
 [package.metadata.bootloader]
 map-physical-memory = true

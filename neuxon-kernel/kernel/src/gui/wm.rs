@@ -1,4 +1,4 @@
-//! NeuxonWM: macOS-Style 1-Bit Monochrome & Character-Punk Window Manager & Display Server
+//! Window manager and framebuffer desktop layout
 //! Implements a Global Top Menu Bar, Centered Floating macOS Character Dock with Hover Magnification,
 //! Top-Left Character Traffic Lights ([ ✕ ][ − ][ + ]), Active Process Indicators, and Window Snapping.
 

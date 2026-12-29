@@ -51,7 +51,7 @@ export GTK_THEME=Adwaita-dark
 export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=18
 
-# Pre-Flight Autonomous Self-Healing Diagnostic
+# Pre-flight config check and repair before starting labwc
 if [ -x /usr/local/bin/neuxon-doctor ]; then
     /usr/local/bin/neuxon-doctor --boot-check || true
 fi

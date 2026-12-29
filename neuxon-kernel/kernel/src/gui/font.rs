@@ -1,4 +1,4 @@
-//! 8x16 Monospace Bitmap Font & CP437 Character-Punk Rasterizer for MONO-OS
+//! 8x16 monospace bitmap font rasterizer (CP437)
 //! Provides crisp pixel-accurate rendering of ASCII, CP437, and Unicode box-drawing glyphs.
 
 pub const FONT_WIDTH: usize = 8;

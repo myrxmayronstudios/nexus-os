@@ -14,7 +14,7 @@ pub struct ChromiumHostState {
 }
 
 pub static CHROMIUM_STATE: spin::Mutex<ChromiumHostState> = spin::Mutex::new(ChromiumHostState {
-    url: "https://neuxon.org/docs/exokernel-spec.html",
+    url: "https://example.org/docs",
     is_1bit_mode: true,
     zoom_level: 100,
 });
@@ -46,7 +46,7 @@ pub fn launch(wm: &mut WindowManager) {
             let viewport_h = ch.saturating_sub(FONT_HEIGHT * 3 + 8);
 
             // Render Web Document Content
-            display.draw_str(cx + 8, py, "# NEUXON OS EXOKERNEL SPECIFICATION & API ARCHITECTURE", true, Some(false));
+            display.draw_str(cx + 8, py, "# NEUXON OS PROTOTYPE NOTES", true, Some(false));
             py += FONT_HEIGHT + 4;
 
             display.draw_str(
@@ -60,9 +60,9 @@ pub fn launch(wm: &mut WindowManager) {
 
             let body_lines = [
                 "1. Abstract:",
-                "   Neuxon OS replaces conventional monolithic kernels with an ultra-lightweight",
-                "   Rust exokernel. Direct hardware multiplexing guarantees sub-microsecond context switches",
-                "   and zero-copy lock-free IPC rings.",
+                "   Neuxon OS experimental x86_64 Rust kernel prototype.",
+                "   Direct framebuffer rendering with basic bitmap font output",
+                "   and simple in-memory ring queue experiments.",
                 "",
                 "2. Chromium Ozone Shm Binding:",
                 "   Native Chromium binaries execute via NeuxonABI without emulation overhead. Framebuffers",

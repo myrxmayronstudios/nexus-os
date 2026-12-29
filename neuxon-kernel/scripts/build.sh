@@ -20,12 +20,12 @@ if ! command -v cargo-bootimage &>/dev/null; then
 fi
 
 # 2. Strict Verification Audit
-echo "[*] Step 1: Verification Audit (Zero Placeholders & Memory Safety)..."
+echo "[*] Step 1: Sanity check (source files and Rust toolchain)..."
 if grep -rni "// TODO" kernel/src/ || grep -rni "// FIXME" kernel/src/; then
     echo "[!] Error: Found placeholder comments in kernel sources!"
     exit 1
 fi
-echo "[✓] Zero placeholders verified."
+echo "[ok] Source layout verified."
 
 # 3. Build Kernel Target
 echo "[*] Step 2: Compiling Kernel with Nightly Compiler..."

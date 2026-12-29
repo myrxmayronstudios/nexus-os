@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Neuxon OS v5.4 — Master In-Place Flagship Deployment & Patch Engine
-# Platform: Raspberry Pi 3B+ (ARM64, Cortex-A53, VideoCore IV vc4-kms-v3d)
+# Neuxon OS v5.4 in-place desktop config and script installer.
+# Target: Raspberry Pi 3B+ (arm64, labwc Wayland session).
 # Usage: sudo bash apply-neuxon-v5.sh
 # ============================================================================
 set -euo pipefail
@@ -13,9 +13,7 @@ CYAN='\033[0;36m'
 BOLD='\033[1m'
 NC='\033[0m'
 
-echo -e "${BOLD}${CYAN}╔════════════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║     NEUXON OS v5.4 — MASTER FLAGSHIP DEPLOYMENT & PATCH ENGINE         ║${NC}"
-echo -e "${BOLD}${CYAN}╚════════════════════════════════════════════════════════════════════════╝${NC}"
+echo -e "${BOLD}${CYAN}==> Neuxon OS v5.4 installer${NC}"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo -e "${RED}[ERROR] Run this script as root (sudo bash apply-neuxon-v5.sh).${NC}"
@@ -196,13 +194,10 @@ if pgrep -x waybar >/dev/null 2>&1; then
 fi
 
 echo ""
-echo -e "${BOLD}${GREEN}========================================================================${NC}"
-echo -e "${BOLD}${GREEN}             NEUXON OS v5.4 DEPLOYMENT VERIFICATION SUMMARY             ${NC}"
-echo -e "${BOLD}${GREEN}========================================================================${NC}"
+echo -e "${BOLD}${GREEN}==> Verification summary (Neuxon OS v5.4)${NC}"
 [ $RC_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc rc.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc rc.xml"
 [ $MENU_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Labwc menu.xml" || echo -e "  ${RED}[ FAIL ]${NC} Labwc menu.xml"
 [ $TOP_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Waybar config-top.jsonc" || echo -e "  ${RED}[ FAIL ]${NC} Waybar config-top.jsonc"
 [ $DOCK_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Waybar config-dock.jsonc" || echo -e "  ${RED}[ FAIL ]${NC} Waybar config-dock.jsonc"
 [ $PY_OK -eq 1 ] && echo -e "  ${GREEN}[ PASS ]${NC} Python Apps & Layout Engine" || echo -e "  ${RED}[ FAIL ]${NC} Python syntax failure"
-echo -e "${BOLD}${GREEN}========================================================================${NC}"
 exit $(( (RC_OK & MENU_OK & TOP_OK & DOCK_OK & PY_OK) ? 0 : 1 ))
